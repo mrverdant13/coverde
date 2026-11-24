@@ -72,15 +72,12 @@ void main() {
         when(() => dependencies.baseUrl).thenReturn('https://pub.dev');
       });
 
-      test('throws an $AbsentGlobalLockFileForGlobalInstallationFailure '
+      test('throws a $StateError '
           'if the lock file path is null', () async {
         when(() => dependencies.globalLockFilePath).thenReturn(null);
         Future<void> action() =>
             packageVersionManager.getGlobalPackageInstallationInfo();
-        expect(
-          action,
-          throwsA(isA<AbsentGlobalLockFileForGlobalInstallationFailure>()),
-        );
+        expect(action, throwsStateError);
       });
 
       test('throws an $AbsentGlobalLockFileForGlobalInstallationFailure '
@@ -1549,13 +1546,13 @@ sdks:
         ).called(1);
         verify(
           () => logger.write('''
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃                                                           ┃
-┃         ${lightYellow.wrap('A new version of `coverde` is available!')}          ┃
-┃                     ${lightGray.wrap('0.2.0+1')} \u2192 ${lightGreen.wrap('0.2.0+2')}                     ┃
-┃  Run ${wrapWith('dart pub global activate coverde 0.2.0+2', [lightCyan, styleBold])} to update.  ┃
-┃                                                           ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃                                               ┃
+┃   ${lightYellow.wrap('A new version of `coverde` is available!')}    ┃
+┃               ${lightGray.wrap('0.2.0+1')} \u2192 ${lightGreen.wrap('0.2.0+2')}               ┃
+┃  Run ${wrapWith('dart install coverde@0.2.0+2', [lightCyan, styleBold])} to update.  ┃
+┃                                               ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 '''),
         ).called(1);
       });

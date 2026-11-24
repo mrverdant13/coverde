@@ -33,5 +33,19 @@ void main() {
 
       expect(action, throwsA(isA<UsageException>()));
     });
+
+    test('| allows omitting globalLockFilePath', () async {
+      Future<void> action() {
+        return coverde(
+          args: ['invalid'],
+          logger: logger,
+          pubApiBaseUrl: '',
+          httpClient: httpClient,
+          rawDartVersion: '',
+        );
+      }
+
+      expect(action, throwsA(isA<UsageException>()));
+    });
   });
 }

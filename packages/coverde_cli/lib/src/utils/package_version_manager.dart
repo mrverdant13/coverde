@@ -57,11 +57,17 @@ class PackageVersionManager {
 
   /// Get the global versioning info of the running package.
   ///
-  /// Throws [CoverdeGetGlobalPackageInstallationInfoFailure] if a failure
-  /// occurs.
+  /// Throws [StateError] if [globalLockFilePath] is `null`, or
+  /// [CoverdeGetGlobalPackageInstallationInfoFailure] if a failure occurs.
   @visibleForTesting
   Future<PackageVersioningInfo> getGlobalPackageInstallationInfo() async {
-    final lockFilePath = globalLockFilePath ?? '';
+    final lockFilePath = globalLockFilePath;
+    if (lockFilePath == null) {
+      throw StateError(
+        'Cannot retrieve global package installation info without a '
+        'globalLockFilePath.',
+      );
+    }
     final lockFile = File(lockFilePath);
     if (!FileSystemEntity.isFileSync(lockFilePath)) {
       throw AbsentGlobalLockFileForGlobalInstallationFailure(
@@ -482,8 +488,9 @@ ${lightGray.wrap(currentPackageVersion.toString())} \u2192 ${lightGreen.wrap(lat
       final unstyledVersionsMessage = '''
 $currentPackageVersion \u2192 $latestVersion''';
 
-      final unstyledCommand =
-          'dart pub global activate $packageName $latestVersion';
+      final unstyledCommand = globalLockFilePath != null
+          ? 'dart pub global activate $packageName $latestVersion'
+          : 'dart install $packageName@$latestVersion';
       final styledCommand = wrapWith(unstyledCommand, [lightCyan, styleBold])!;
       String buildCommandMessage(String command) => 'Run $command to update.';
       final styledCommandMessage = buildCommandMessage(styledCommand);
