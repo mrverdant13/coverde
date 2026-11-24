@@ -73,6 +73,17 @@ void main() {
       });
 
       test('throws an $AbsentGlobalLockFileForGlobalInstallationFailure '
+          'if the lock file path is null', () async {
+        when(() => dependencies.globalLockFilePath).thenReturn(null);
+        Future<void> action() =>
+            packageVersionManager.getGlobalPackageInstallationInfo();
+        expect(
+          action,
+          throwsA(isA<AbsentGlobalLockFileForGlobalInstallationFailure>()),
+        );
+      });
+
+      test('throws an $AbsentGlobalLockFileForGlobalInstallationFailure '
           'if the lock file path resolves to a non-existent entity', () async {
         final tempDir = Directory.systemTemp.createTempSync();
         addTearDown(() => tempDir.deleteSync(recursive: true));
@@ -1498,6 +1509,88 @@ sdks:
             'No newer compatible version of `coverde` is available.',
           ),
         ).called(1);
+      });
+
+      test('prompts the user to update using embedded package info '
+          'when globalLockFilePath is null', () async {
+        when(() => dependencies.globalLockFilePath).thenReturn(null);
+        when(() => dependencies.currentPackageName).thenReturn('coverde');
+        when(() => dependencies.currentPackageVersion).thenReturn('0.2.0+1');
+        when(() => httpClient.get(any())).thenAnswer(
+          (_) async => http.Response('''
+{
+  "name": "coverde",
+  "versions": [
+    {
+      "version": "0.2.0+1",
+      "pubspec": {
+        "environment": {
+          "sdk": ">=3.0.0 <4.0.0"
+        }
+      }
+    },
+    {
+      "version": "0.2.0+2",
+      "pubspec": {
+        "environment": {
+          "sdk": ">=3.0.0 <4.0.0"
+        }
+      }
+    }
+  ]
+}
+            ''', HttpStatus.ok),
+        );
+        final progress = _MockProgress();
+        when(() => logger.progress(any())).thenReturn(progress);
+        await packageVersionManager.promptUpdate();
+        verify(
+          () => logger.detail('Embedded package info found: coverde @ 0.2.0+1'),
+        ).called(1);
+        verify(
+          () => logger.write('''
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃                                                           ┃
+┃         ${lightYellow.wrap('A new version of `coverde` is available!')}          ┃
+┃                     ${lightGray.wrap('0.2.0+1')} \u2192 ${lightGreen.wrap('0.2.0+2')}                     ┃
+┃  Run ${wrapWith('dart pub global activate coverde 0.2.0+2', [lightCyan, styleBold])} to update.  ┃
+┃                                                           ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+'''),
+        ).called(1);
+      });
+
+      test('warns when no newer compatible version is available '
+          'and globalLockFilePath is null', () async {
+        when(() => dependencies.globalLockFilePath).thenReturn(null);
+        when(() => dependencies.currentPackageName).thenReturn('coverde');
+        when(() => dependencies.currentPackageVersion).thenReturn('0.4.1');
+        when(() => httpClient.get(any())).thenAnswer(
+          (_) async => http.Response('''
+{
+  "name": "coverde",
+  "versions": [
+    {
+      "version": "0.4.1",
+      "pubspec": {
+        "environment": {
+          "sdk": ">=3.10.0 <4.0.0"
+        }
+      }
+    }
+  ]
+}
+            ''', HttpStatus.ok),
+        );
+        final progress = _MockProgress();
+        when(() => logger.progress(any())).thenReturn(progress);
+        await packageVersionManager.promptUpdate();
+        verify(
+          () => logger.warn(
+            'No newer compatible version of `coverde` is available.',
+          ),
+        ).called(1);
+        verifyNever(() => logger.alert(any()));
       });
     });
   });
