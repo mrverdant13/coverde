@@ -633,6 +633,42 @@ reports:
     type: console
     template: templates/summary.liquid
     options:
+      help:
+        default: details
+''', 'option `help` is reserved');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
+      "display title":
+        default: us
+''', 'option `display title` is not a valid flag name');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
+      build.label:
+        default: us
+''', 'option `build.label` is not a valid flag name');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
+      "-region":
+        default: us
+''', 'option `-region` is not a valid flag name');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
       region: us
 ''', 'option `region` must be a map');
       rejects('''

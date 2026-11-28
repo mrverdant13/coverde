@@ -381,6 +381,49 @@ reports:
 
       verify(() => logger.write(any(that: contains('ok')))).called(1);
     });
+
+    test('accepts a parent option between report and custom', () async {
+      final directory = _project(
+        yaml: _consoleYaml,
+        template: '{{ variables.region }}',
+      );
+
+      await IOOverrides.runZoned(() async {
+        await cmdRunner.run([
+          'report',
+          '--${CoverdeCommandRunner.updateCheckOptionName}',
+          UpdateCheckMode.disabled.identifier,
+          'custom',
+          'summary',
+        ]);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write('us')).called(1);
+    });
+
+    test('reads the report name after --', () async {
+      final directory = _project(
+        yaml: _consoleYaml,
+        template: '{{ variables.region }}',
+      );
+      final runner = CoverdeCommandRunner(
+        logger: logger,
+        packageVersionManager: _MockPackageVersionManager(),
+      );
+
+      final disabled = UpdateCheckMode.disabled.identifier;
+      await IOOverrides.runZoned(() async {
+        await runner.run([
+          '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+          'report',
+          'custom',
+          '--',
+          'summary',
+        ]);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write('us')).called(1);
+    });
   });
 }
 

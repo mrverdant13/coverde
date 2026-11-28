@@ -412,9 +412,15 @@ Map<String, ReportOption> _parseOptions({
             'Report `$name` `options` keys must be non-empty strings.',
       );
     }
-    if (key == 'input' || key == 'config') {
+    if (key == 'input' || key == 'config' || key == 'help') {
       throw CoverageReportDefinitionFailure(
         readableMessage: 'Report `$name` option `$key` is reserved.',
+      );
+    }
+    if (!_flagNamePattern.hasMatch(key)) {
+      throw CoverageReportDefinitionFailure(
+        readableMessage:
+            'Report `$name` option `$key` is not a valid flag name.',
       );
     }
     final value = entry.value;
@@ -523,6 +529,8 @@ bool _collapse(String name, yaml.YamlMap value) {
   }
   return collapse;
 }
+
+final _flagNamePattern = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_-]*$');
 
 void _rejectUnknownKeys({
   required String name,

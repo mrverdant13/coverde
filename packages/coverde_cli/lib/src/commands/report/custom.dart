@@ -1,3 +1,4 @@
+import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/commands/report/terminal_report.dart';
@@ -143,12 +144,18 @@ The argument is the report name. Each option declared by that report is a flag.'
 /// Registers [ReportCustomCommand] flags declared by the named report.
 ///
 /// `--config` and the report name are read before the remaining flags, so
-/// either may appear first.
+/// either may appear first. A parent option may sit between `report` and
+/// `custom`. `--` ends the flags, and the report name may follow it.
 void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
   final report = runner.commands['report'];
-  final custom = report?.subcommands['custom'];
+  if (report == null) return;
+  final custom = report.subcommands['custom'];
   if (custom is! ReportCustomCommand) return;
-  final invocation = _customInvocation(args);
+  final invocation = _customInvocation(
+    args,
+    parent: runner.argParser,
+    command: report.argParser,
+  );
   if (invocation == null || invocation.name == null) return;
 
   final configPath = _absolute(invocation.config ?? 'coverde.yaml');
@@ -171,7 +178,11 @@ void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
   }
 }
 
-({String? name, String? config})? _customInvocation(List<String> args) {
+({String? name, String? config})? _customInvocation(
+  List<String> args, {
+  required ArgParser parent,
+  required ArgParser command,
+}) {
   var index = 0;
   while (index < args.length && args[index].startsWith('-')) {
     if (args[index].contains('=')) {
@@ -189,6 +200,12 @@ void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
   if (index >= args.length) return null;
   if (args[index] != 'report' && args[index] != 'r') return null;
   index++;
+  while (index < args.length && args[index].startsWith('-')) {
+    final next = _skipDefinedOption(args, index, command);
+    final skipped = next ?? _skipDefinedOption(args, index, parent);
+    if (skipped == null) break;
+    index = skipped;
+  }
   if (index >= args.length || args[index] != 'custom') return null;
   index++;
 
@@ -196,6 +213,12 @@ void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
   String? config;
   while (index < args.length) {
     final arg = args[index];
+    if (arg == '--') {
+      for (index++; index < args.length; index++) {
+        name ??= args[index];
+      }
+      break;
+    }
     if (arg == '--help' || arg == '-h') {
       index++;
       continue;
@@ -239,6 +262,26 @@ void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
 
 bool _isAttachedInput(String arg) {
   return arg.startsWith('-i') && !arg.startsWith('--') && arg.length > 2;
+}
+
+int? _skipDefinedOption(List<String> args, int index, ArgParser parser) {
+  final arg = args[index];
+  if (arg == '--' || !arg.startsWith('-')) return null;
+  if (arg.startsWith('--')) {
+    final equals = arg.indexOf('=');
+    final name = equals == -1 ? arg.substring(2) : arg.substring(2, equals);
+    final option = parser.options[name];
+    if (option == null) return null;
+    if (equals != -1 || option.isFlag) return index + 1;
+    return index + 1 < args.length ? index + 2 : index + 1;
+  }
+  if (arg.length != 2) return null;
+  for (final option in parser.options.values) {
+    if (option.abbr != arg[1]) continue;
+    if (option.isFlag) return index + 1;
+    return index + 1 < args.length ? index + 2 : index + 1;
+  }
+  return null;
 }
 
 ReportDefinition _definition({
