@@ -424,6 +424,82 @@ reports:
 
       verify(() => logger.write('us')).called(1);
     });
+
+    test('skips a short option between report and custom', () async {
+      final directory = _project(
+        yaml: _consoleYaml,
+        template: '{{ variables.region }}',
+      );
+      final disabled = UpdateCheckMode.disabled.identifier;
+      final valued = CoverdeCommandRunner(
+        logger: logger,
+        packageVersionManager: _MockPackageVersionManager(),
+      );
+      valued.commands['report']!.argParser.addOption('marker', abbr: 'm');
+      final helped = CoverdeCommandRunner(
+        logger: logger,
+        packageVersionManager: _MockPackageVersionManager(),
+      );
+
+      await IOOverrides.runZoned(() async {
+        await valued.run([
+          '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+          'report',
+          '-m',
+          'set',
+          'custom',
+          'summary',
+        ]);
+        await helped.run([
+          '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+          'report',
+          '-h',
+          'custom',
+          'summary',
+        ]);
+        expect(
+          () => helped.run([
+            '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+            'report',
+            '-x',
+            'custom',
+            'summary',
+          ]),
+          throwsA(isA<UsageException>()),
+        );
+        expect(
+          () => helped.run([
+            '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+            'report',
+            '-abc',
+            'custom',
+            'summary',
+          ]),
+          throwsA(isA<UsageException>()),
+        );
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write('us')).called(1);
+    });
+
+    test('accepts an option value that starts with a dash', () async {
+      final directory = _project(
+        yaml: _consoleYaml,
+        template: '{{ variables.title }}',
+      );
+
+      await IOOverrides.runZoned(() async {
+        await cmdRunner.run([
+          'report',
+          'custom',
+          '--title',
+          '--region',
+          'summary',
+        ]);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write('--region')).called(1);
+    });
   });
 }
 

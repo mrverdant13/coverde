@@ -242,12 +242,12 @@ void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
       continue;
     }
     if (arg.startsWith('--')) {
-      if (!arg.contains('=')) {
+      if (arg.contains('=')) {
         index++;
-        if (index < args.length && !args[index].startsWith('-')) index++;
         continue;
       }
       index++;
+      if (index < args.length) index++;
       continue;
     }
     if (arg.startsWith('-')) {
