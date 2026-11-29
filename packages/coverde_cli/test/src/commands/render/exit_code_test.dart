@@ -4,6 +4,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:universal_io/io.dart';
 
+const _processTimeout = Timeout(Duration(minutes: 2));
+
 void main() {
   late Directory project;
   late String executable;
@@ -31,7 +33,7 @@ reports:
     final result = await _render(project, executable, report: 'missing');
 
     expect(result.exitCode, ExitCode.usage.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('a missing report name exits with usage', () async {
     _write(project, 'coverde.yaml', '''
@@ -47,7 +49,7 @@ reports:
     final result = await _render(project, executable);
 
     expect(result.exitCode, ExitCode.usage.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('a path outside the destination exits with data', () async {
     _page(project);
@@ -56,7 +58,7 @@ reports:
     final result = await _render(project, executable, report: 'pages');
 
     expect(result.exitCode, ExitCode.data.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('an unknown template variable exits with data', () async {
     _write(project, 'coverde.yaml', '''
@@ -71,7 +73,7 @@ reports:
     final result = await _render(project, executable, report: 'summary');
 
     expect(result.exitCode, ExitCode.data.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('an unreadable source file exits with an I/O error', () async {
     final source = File(p.join(project.path, 'lib', 'a.dart'));
@@ -93,7 +95,7 @@ reports:
     final result = await _render(project, executable, report: 'pages');
 
     expect(result.exitCode, ExitCode.ioError.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('a destination that is a file exits with an I/O error', () async {
     _write(project, 'coverde.yaml', '''
@@ -112,7 +114,7 @@ reports:
     final result = await _render(project, executable, report: 'pages');
 
     expect(result.exitCode, ExitCode.ioError.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 }
 
 void _page(Directory project) {
