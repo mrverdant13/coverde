@@ -1,9 +1,10 @@
 import 'package:coverde/src/commands/coverde_command_runner.dart';
-import 'package:coverde/src/commands/render/render.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:universal_io/io.dart';
+
+const _processTimeout = Timeout(Duration(minutes: 2));
 
 void main() {
   late Directory project;
@@ -32,9 +33,9 @@ reports:
     final result = await _render(project, executable, report: 'missing');
 
     expect(result.exitCode, ExitCode.usage.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
-  test('an ambiguous report exits with data', () async {
+  test('a missing report name exits with usage', () async {
     _write(project, 'coverde.yaml', '''
 reports:
   one:
@@ -47,17 +48,17 @@ reports:
 
     final result = await _render(project, executable);
 
-    expect(result.exitCode, ExitCode.data.code, reason: _output(result));
-  });
+    expect(result.exitCode, ExitCode.usage.code, reason: _output(result));
+  }, timeout: _processTimeout);
 
   test('a path outside the destination exits with data', () async {
     _page(project);
     _trace(project);
 
-    final result = await _render(project, executable);
+    final result = await _render(project, executable, report: 'pages');
 
     expect(result.exitCode, ExitCode.data.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('an unknown template variable exits with data', () async {
     _write(project, 'coverde.yaml', '''
@@ -69,10 +70,10 @@ reports:
     _write(project, 'templates/page.liquid', '{{ nope }}');
     _trace(project);
 
-    final result = await _render(project, executable);
+    final result = await _render(project, executable, report: 'summary');
 
     expect(result.exitCode, ExitCode.data.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('an unreadable source file exits with an I/O error', () async {
     final source = File(p.join(project.path, 'lib', 'a.dart'));
@@ -91,10 +92,10 @@ reports:
     _write(project, 'templates/file.liquid', 'x');
     _trace(project, sourcePath: source.path);
 
-    final result = await _render(project, executable);
+    final result = await _render(project, executable, report: 'pages');
 
     expect(result.exitCode, ExitCode.ioError.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 
   test('a destination that is a file exits with an I/O error', () async {
     _write(project, 'coverde.yaml', '''
@@ -110,10 +111,10 @@ reports:
     _write(project, 'not-a-directory', 'file');
     _trace(project);
 
-    final result = await _render(project, executable);
+    final result = await _render(project, executable, report: 'pages');
 
     expect(result.exitCode, ExitCode.ioError.code, reason: _output(result));
-  });
+  }, timeout: _processTimeout);
 }
 
 void _page(Directory project) {
@@ -145,8 +146,9 @@ Future<ProcessResult> _render(
   return Process.run(Platform.resolvedExecutable, [
     executable,
     '--${CoverdeCommandRunner.updateCheckOptionName}=disabled',
-    'render',
-    if (report != null) ...['--${RenderCommand.reportOption}', report],
+    'report',
+    'custom',
+    ?report,
   ], workingDirectory: project.path);
 }
 

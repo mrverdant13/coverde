@@ -54,10 +54,8 @@ extension on CoverdeFailure {
     final CoverdeCheckFailure failure => failure.exitCode,
     final CoverdeOptimizeTestsFailure failure => failure.exitCode,
     final CoverdeReportFailure failure => failure.exitCode,
-    final CoverdeRenderFailure failure => failure.exitCode,
     final CoverageReportFailure failure => failure.exitCode,
     final CoverdeRmFailure failure => failure.exitCode,
-    final CoverdeValueFailure failure => failure.exitCode,
     CoverdeTransformUnresolvedCoveragePathFailure() => ExitCode.data,
     _ => ExitCode.software,
   };
@@ -68,6 +66,7 @@ extension on CoverdeCheckFailure {
     final CoverdeCheckInvalidInputFailure failure => failure.exitCode,
     final CoverdeCheckInvalidTraceFileFailure failure => failure.exitCode,
     CoverdeCheckUnknownCoverageThresholdFailure() => ExitCode.usage,
+    CoverdeCheckConfigFileNotFoundFailure() => ExitCode.noInput,
     CoverdeCheckConfigFileReadFailure() => ExitCode.ioError,
     CoverdeCheckInvalidConfigFileFailure() => ExitCode.data,
     CoverdeCheckNoLineCoverageFailure() => ExitCode.data,
@@ -130,16 +129,15 @@ extension on CoverdeReportFailure {
     final CoverdeReportInvalidInputFailure failure => failure.exitCode,
     final CoverdeReportInvalidTraceFileFailure failure => failure.exitCode,
     final CoverdeReportFileOperationFailure failure => failure.exitCode,
-    CoverdeReportOutsideDirectoryFailure() => ExitCode.data,
     CoverdeReportUnresolvedCoveragePathFailure() => ExitCode.data,
+    CoverdeReportConfigFileNotFoundFailure() => ExitCode.noInput,
+    CoverdeReportConfigFileReadFailure() => ExitCode.ioError,
   };
 }
 
 extension on CoverdeReportFileOperationFailure {
   ExitCode get exitCode => switch (this) {
-    CoverdeReportFileReadFailure() ||
-    CoverdeReportFileWriteFailure() ||
-    CoverdeReportFileCreateFailure() => ExitCode.ioError,
+    CoverdeReportFileReadFailure() => ExitCode.ioError,
   };
 }
 
@@ -147,7 +145,9 @@ extension on CoverdeReportInvalidInputFailure {
   ExitCode get exitCode => switch (this) {
     CoverdeReportInvalidMediumThresholdFailure() ||
     CoverdeReportInvalidHighThresholdFailure() ||
-    CoverdeReportInvalidThresholdRelationshipFailure() => ExitCode.usage,
+    CoverdeReportInvalidThresholdRelationshipFailure() ||
+    CoverdeReportMissingReportNameFailure() ||
+    CoverdeReportUnexpectedArgumentFailure() => ExitCode.usage,
   };
 }
 
@@ -194,37 +194,5 @@ extension on CoverageReportFailure {
     CoverageTemplateRenderFailure() => ExitCode.data,
     CoverageReportSourceReadFailure() ||
     CoverageReportDestinationFailure() => ExitCode.ioError,
-  };
-}
-
-extension on CoverdeRenderFailure {
-  ExitCode get exitCode => switch (this) {
-    CoverdeRenderInvalidVariableFailure() => ExitCode.usage,
-    final CoverdeRenderInvalidTraceFileFailure failure => failure.exitCode,
-    CoverdeRenderConfigFileReadFailure() => ExitCode.ioError,
-  };
-}
-
-extension on CoverdeRenderInvalidTraceFileFailure {
-  ExitCode get exitCode => switch (this) {
-    CoverdeRenderTraceFileNotFoundFailure() => ExitCode.noInput,
-    CoverdeRenderEmptyTraceFileFailure() => ExitCode.data,
-    CoverdeRenderTraceFileReadFailure() => ExitCode.ioError,
-  };
-}
-
-extension on CoverdeValueFailure {
-  ExitCode get exitCode => switch (this) {
-    final CoverdeValueInvalidTraceFileFailure failure => failure.exitCode,
-    CoverdeValueFileReadFailure() => ExitCode.ioError,
-    CoverdeValueUnresolvedCoveragePathFailure() => ExitCode.data,
-  };
-}
-
-extension on CoverdeValueInvalidTraceFileFailure {
-  ExitCode get exitCode => switch (this) {
-    CoverdeValueTraceFileNotFoundFailure() => ExitCode.noInput,
-    CoverdeValueEmptyTraceFileFailure() => ExitCode.data,
-    CoverdeValueTraceFileReadFailure() => ExitCode.ioError,
   };
 }
