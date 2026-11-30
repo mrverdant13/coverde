@@ -63,10 +63,11 @@ This installs a `coverde` executable in the pub cache `bin` directory:
 - [**Optimize tests by gathering them.**](#coverde-optimize-tests)
 - [**Check the coverage value (%) computed from a trace file.**](#coverde-check)
 - [**Transform a coverage trace file.**](#coverde-transform)
-- [**Generate the coverage report from a trace file.**](#coverde-report)
-- [**Render a named coverage report from a trace file.**](#coverde-render)
+- [**Generate a coverage report from one or more trace files.**](#coverde-report)
+  - [**Print the coverage value (%) of one or more trace files.**](#coverde-report-console)
+  - [**Generate an LCOV HTML coverage report.**](#coverde-report-lcov-html)
+  - [**Render a named report from coverde.yaml.**](#coverde-report-custom)
 - [**Remove a set of files and folders.**](#coverde-remove)
-- [**Compute the coverage value (%) of an info file.**](#coverde-value)
 
 ## `coverde optimize-tests`
 
@@ -431,7 +432,6 @@ $ coverde optimize-tests --total-shards=3 --shard-index=2 --output=test/optimize
 
 </details>
 
-
 ## `coverde check`
 
 Check the coverage value (%) computed from a trace file.
@@ -448,15 +448,13 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
   Trace file used for the coverage check.\
   **Default value:** `coverage/lcov.info`
 
-- `--file-coverage-log-level`
+- `--config`
 
-  The log level for the coverage value for each source file listed in the `input` info file.\
-  **Default value:** `line-content`\
-  **Allowed values:**
-    - `none`: Log nothing.
-    - `overview`: Log the overview of the coverage value for the file.
-    - `line-numbers`: Log only the uncovered line numbers.
-    - `line-content`: Log the uncovered line numbers and their content.
+  Path to the coverde.yaml file.
+
+  A number threshold does not read the default file.
+  A name threshold, and any explicit path, reads that file.\
+  **Default value:** `coverde.yaml`
 
 #### Parameters
 
@@ -474,19 +472,18 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
 </details>
 
 <details>
-<summary>Show uncovered line numbers only</summary>
+<summary>Show uncovered line numbers when the source is missing</summary>
 
 ![coverde-check-file-coverage-log-level-line-numbers-100.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-file-coverage-log-level-line-numbers-100.png)
 
 </details>
 
 <details>
-<summary>Show resulting coverage only</summary>
+<summary>Show the global rate when every line is covered</summary>
 
 ![coverde-check-i-coverage-custom-lcov-info-file-coverage-log-level-none-75.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-i-coverage-custom-lcov-info-file-coverage-log-level-none-75.png)
 
 </details>
-
 
 ## `coverde transform`
 
@@ -628,21 +625,71 @@ $ coverde transform --transformations preset=package
 
 </details>
 
-
 ## `coverde report`
 
-Generate the coverage report from a trace file.
+Generate a coverage report from one or more trace files.
 
-Generate the coverage report inside REPORT_DIR from the TRACE_FILE trace file.
+Choose a report. `coverde report` with no report prints usage.
+
+### Subcommands
+
+- [`coverde report console`](#coverde-report-console)
+- [`coverde report lcov-html`](#coverde-report-lcov-html)
+- [`coverde report custom`](#coverde-report-custom)
+
+### Examples
+
+![coverde-report-dir.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-dir.png)
+![coverde-report-file.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-file.png)
+
+## `coverde report console`
+
+Print the coverage value (%) of one or more trace files.
+
+Print the coverage value of the LCOV_FILE info files.
 
 ### Arguments
 
-#### Single-options
+#### Multi-options
 
 - `--input`
 
-  Coverage trace file to be used for the coverage report generation.\
+  Coverage trace file used to compute the coverage value.
+
+  Repeat to merge traces. Records with the same path are merged.\
   **Default value:** `coverage/lcov.info`
+
+#### Single-options
+
+- `--file-coverage-log-level`
+
+  The log level for the coverage value for each source file listed in the LCOV_FILE info file.\
+  **Default value:** `line-content`\
+  **Allowed values:**
+    - `none`: Log nothing.
+    - `overview`: Log the overview of the coverage value for the file.
+    - `line-numbers`: Log only the uncovered line numbers.
+    - `line-content`: Log the uncovered line numbers and their content.
+
+## `coverde report lcov-html`
+
+Generate an LCOV HTML coverage report.
+
+Generate the report inside REPORT_DIR from the TRACE_FILE trace files.
+
+### Arguments
+
+#### Multi-options
+
+- `--input`
+
+  Coverage trace file to be used for the coverage report generation.
+
+  Repeat to merge traces. Records with the same path are merged.
+  The trace time is the latest modification time.\
+  **Default value:** `coverage/lcov.info`
+
+#### Single-options
 
 - `--output`
 
@@ -663,26 +710,11 @@ Generate the coverage report inside REPORT_DIR from the TRACE_FILE trace file.
   Must be a number between 0 and 100, and must be greater than the medium threshold.\
   **Default value:** `90`
 
-#### Flags
+## `coverde report custom`
 
-- `--launch`
+Render a named report from coverde.yaml.
 
-  Launch the generated report in the default browser.
-  This option is only supported on desktop platforms.
-  (defaults to off)\
-  **Default value:** _Disabled_
-
-### Examples
-
-![coverde-report-dir.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-dir.png)
-![coverde-report-file.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-file.png)
-
-
-## `coverde render`
-
-Render a named coverage report from a trace file.
-
-The report is selected from the reports defined in coverde.yaml.
+The argument is the report name. Each option declared by that report is a flag.
 
 ### Arguments
 
@@ -696,21 +728,7 @@ The report is selected from the reports defined in coverde.yaml.
   The trace time is the latest modification time.\
   **Default value:** `coverage/lcov.info`
 
-- `--variable`
-
-  A name=value pair exposed to the template as variables["name"].
-
-  Repeat to set more than one variable. A later copy of the same name wins.\
-  **Default value:** _None_
-
 #### Single-options
-
-- `--report`
-
-  Name of the report defined in coverde.yaml.
-
-  Required when coverde.yaml defines more than one report.
-  When it defines one report, that report is used.
 
 - `--config`
 
@@ -719,6 +737,11 @@ The report is selected from the reports defined in coverde.yaml.
   Relative report paths resolve from that file's directory.\
   **Default value:** `coverde.yaml`
 
+#### Parameters
+
+- `name`
+
+  The name of a report in coverde.yaml.
 
 ## `coverde remove`
 
@@ -748,55 +771,6 @@ Remove a set of files and folders.
 - `paths`
 
   Set of file and/or directory paths to be removed.
-
-
-## `coverde value`
-
-Compute the coverage value (%) of an info file.
-
-Compute the coverage value of the LCOV_FILE info file.
-
-### Arguments
-
-#### Single-options
-
-- `--input`
-
-  Coverage info file to be used for the coverage value computation.\
-  **Default value:** `coverage/lcov.info`
-
-- `--file-coverage-log-level`
-
-  The log level for the coverage value for each source file listed in the LCOV_FILE info file.\
-  **Default value:** `line-content`\
-  **Allowed values:**
-    - `none`: Log nothing.
-    - `overview`: Log the overview of the coverage value for the file.
-    - `line-numbers`: Log only the uncovered line numbers.
-    - `line-content`: Log the uncovered line numbers and their content.
-
-### Examples
-
-<details>
-<summary>Show uncovered source</summary>
-
-![coverde-value.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-value.png)
-
-</details>
-
-<details>
-<summary>Show uncovered line numbers only</summary>
-
-![coverde-value-file-coverage-log-level-line-numbers.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-value-file-coverage-log-level-line-numbers.png)
-
-</details>
-
-<details>
-<summary>Show resulting coverage only</summary>
-
-![coverde-value-i-coverage-custom-lcov-info-file-coverage-log-level-none.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-value-i-coverage-custom-lcov-info-file-coverage-log-level-none.png)
-
-</details>
 <!-- CLI FEATURES -->
 
 ---
