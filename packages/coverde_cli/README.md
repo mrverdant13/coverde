@@ -63,10 +63,11 @@ This installs a `coverde` executable in the pub cache `bin` directory:
 - [**Optimize tests by gathering them.**](#coverde-optimize-tests)
 - [**Check the coverage value (%) computed from a trace file.**](#coverde-check)
 - [**Transform a coverage trace file.**](#coverde-transform)
-- [**Generate the coverage report from a trace file.**](#coverde-report)
-- [**Render a named coverage report from a trace file.**](#coverde-render)
+- [**Generate a coverage report from one or more trace files.**](#coverde-report)
+  - [**Print the coverage value (%) of one or more trace files.**](#coverde-report-console)
+  - [**Generate an LCOV HTML coverage report.**](#coverde-report-lcov-html)
+  - [**Render a named report from coverde.yaml.**](#coverde-report-custom)
 - [**Remove a set of files and folders.**](#coverde-remove)
-- [**Compute the coverage value (%) of an info file.**](#coverde-value)
 
 ## `coverde optimize-tests`
 
@@ -431,7 +432,6 @@ $ coverde optimize-tests --total-shards=3 --shard-index=2 --output=test/optimize
 
 </details>
 
-
 ## `coverde check`
 
 Check the coverage value (%) computed from a trace file.
@@ -448,15 +448,13 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
   Trace file used for the coverage check.\
   **Default value:** `coverage/lcov.info`
 
-- `--file-coverage-log-level`
+- `--config`
 
-  The log level for the coverage value for each source file listed in the `input` info file.\
-  **Default value:** `line-content`\
-  **Allowed values:**
-    - `none`: Log nothing.
-    - `overview`: Log the overview of the coverage value for the file.
-    - `line-numbers`: Log only the uncovered line numbers.
-    - `line-content`: Log the uncovered line numbers and their content.
+  Path to the coverde.yaml file.
+
+  A number threshold does not read the default file.
+  A name threshold, and any explicit path, reads that file.\
+  **Default value:** `coverde.yaml`
 
 #### Parameters
 
@@ -467,26 +465,18 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
 ### Examples
 
 <details>
-<summary>Show uncovered source</summary>
-
-![coverde-check-50.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-50.png)
-
-</details>
-
-<details>
-<summary>Show uncovered line numbers only</summary>
+<summary>Show uncovered line numbers when the source is missing</summary>
 
 ![coverde-check-file-coverage-log-level-line-numbers-100.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-file-coverage-log-level-line-numbers-100.png)
 
 </details>
 
 <details>
-<summary>Show resulting coverage only</summary>
+<summary>Show the global rate when every line is covered</summary>
 
 ![coverde-check-i-coverage-custom-lcov-info-file-coverage-log-level-none-75.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-i-coverage-custom-lcov-info-file-coverage-log-level-none-75.png)
 
 </details>
-
 
 ## `coverde transform`
 
@@ -628,21 +618,89 @@ $ coverde transform --transformations preset=package
 
 </details>
 
-
 ## `coverde report`
 
-Generate the coverage report from a trace file.
+Generate a coverage report from one or more trace files.
 
-Generate the coverage report inside REPORT_DIR from the TRACE_FILE trace file.
+Choose a report. `coverde report` with no report prints usage.
+
+### Subcommands
+
+- [`coverde report console`](#coverde-report-console)
+- [`coverde report lcov-html`](#coverde-report-lcov-html)
+- [`coverde report custom`](#coverde-report-custom)
+
+## `coverde report console`
+
+Print the coverage value (%) of one or more trace files.
+
+Print the coverage value of the LCOV_FILE info files.
 
 ### Arguments
 
-#### Single-options
+#### Multi-options
 
 - `--input`
 
-  Coverage trace file to be used for the coverage report generation.\
+  Coverage trace file used to compute the coverage value.
+
+  Repeat to merge traces. Records with the same path are merged.\
   **Default value:** `coverage/lcov.info`
+
+#### Single-options
+
+- `--file-coverage-log-level`
+
+  The log level for the coverage value for each source file listed in the LCOV_FILE info file.\
+  **Default value:** `line-content`\
+  **Allowed values:**
+    - `none`: Log nothing.
+    - `overview`: Log the overview of the coverage value for the file.
+    - `line-numbers`: Log only the uncovered line numbers.
+    - `line-content`: Log the uncovered line numbers and their content.
+
+### Examples
+
+<details>
+<summary>Show uncovered source</summary>
+
+![coverde-report-console.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-report-console.png)
+
+</details>
+
+<details>
+<summary>Show uncovered line numbers only</summary>
+
+![coverde-report-console-file-coverage-log-level-line-numbers.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-report-console-file-coverage-log-level-line-numbers.png)
+
+</details>
+
+<details>
+<summary>Show resulting coverage only</summary>
+
+![coverde-report-console-i-coverage-custom-lcov-info-file-coverage-log-level-none.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-report-console-i-coverage-custom-lcov-info-file-coverage-log-level-none.png)
+
+</details>
+
+## `coverde report lcov-html`
+
+Generate an LCOV HTML coverage report.
+
+Generate the report inside REPORT_DIR from the TRACE_FILE trace files.
+
+### Arguments
+
+#### Multi-options
+
+- `--input`
+
+  Coverage trace file to be used for the coverage report generation.
+
+  Repeat to merge traces. Records with the same path are merged.
+  The trace time is the latest modification time.\
+  **Default value:** `coverage/lcov.info`
+
+#### Single-options
 
 - `--output`
 
@@ -663,26 +721,16 @@ Generate the coverage report inside REPORT_DIR from the TRACE_FILE trace file.
   Must be a number between 0 and 100, and must be greater than the medium threshold.\
   **Default value:** `90`
 
-#### Flags
-
-- `--launch`
-
-  Launch the generated report in the default browser.
-  This option is only supported on desktop platforms.
-  (defaults to off)\
-  **Default value:** _Disabled_
-
 ### Examples
 
-![coverde-report-dir.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-dir.png)
-![coverde-report-file.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-file.png)
+![coverde-report-lcov-html-dir.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-lcov-html-dir.png)
+![coverde-report-lcov-html-file.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-lcov-html-file.png)
 
+## `coverde report custom`
 
-## `coverde render`
+Render a named report from coverde.yaml.
 
-Render a named coverage report from a trace file.
-
-The report is selected from the reports defined in coverde.yaml.
+The argument is the report name. Each option declared by that report is a flag.
 
 ### Arguments
 
@@ -696,21 +744,7 @@ The report is selected from the reports defined in coverde.yaml.
   The trace time is the latest modification time.\
   **Default value:** `coverage/lcov.info`
 
-- `--variable`
-
-  A name=value pair exposed to the template as variables["name"].
-
-  Repeat to set more than one variable. A later copy of the same name wins.\
-  **Default value:** _None_
-
 #### Single-options
-
-- `--report`
-
-  Name of the report defined in coverde.yaml.
-
-  Required when coverde.yaml defines more than one report.
-  When it defines one report, that report is used.
 
 - `--config`
 
@@ -719,6 +753,11 @@ The report is selected from the reports defined in coverde.yaml.
   Relative report paths resolve from that file's directory.\
   **Default value:** `coverde.yaml`
 
+#### Parameters
+
+- `name`
+
+  The name of a report in coverde.yaml.
 
 ## `coverde remove`
 
@@ -748,62 +787,13 @@ Remove a set of files and folders.
 - `paths`
 
   Set of file and/or directory paths to be removed.
-
-
-## `coverde value`
-
-Compute the coverage value (%) of an info file.
-
-Compute the coverage value of the LCOV_FILE info file.
-
-### Arguments
-
-#### Single-options
-
-- `--input`
-
-  Coverage info file to be used for the coverage value computation.\
-  **Default value:** `coverage/lcov.info`
-
-- `--file-coverage-log-level`
-
-  The log level for the coverage value for each source file listed in the LCOV_FILE info file.\
-  **Default value:** `line-content`\
-  **Allowed values:**
-    - `none`: Log nothing.
-    - `overview`: Log the overview of the coverage value for the file.
-    - `line-numbers`: Log only the uncovered line numbers.
-    - `line-content`: Log the uncovered line numbers and their content.
-
-### Examples
-
-<details>
-<summary>Show uncovered source</summary>
-
-![coverde-value.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-value.png)
-
-</details>
-
-<details>
-<summary>Show uncovered line numbers only</summary>
-
-![coverde-value-file-coverage-log-level-line-numbers.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-value-file-coverage-log-level-line-numbers.png)
-
-</details>
-
-<details>
-<summary>Show resulting coverage only</summary>
-
-![coverde-value-i-coverage-custom-lcov-info-file-coverage-log-level-none.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-value-i-coverage-custom-lcov-info-file-coverage-log-level-none.png)
-
-</details>
 <!-- CLI FEATURES -->
 
 ---
 
 # `coverde.yaml` configuration file
 
-The `coverde.yaml` file defines named coverage thresholds for [`coverde check`](#coverde-check), reusable transformation presets for [`coverde transform`](#coverde-transform), and named reports for [`coverde render`](#coverde-render).
+The `coverde.yaml` file defines named coverage thresholds for [`coverde check`](#coverde-check), reusable transformation presets for [`coverde transform`](#coverde-transform), and named reports for [`coverde report custom`](#coverde-report-custom).
 
 The file is optional. These commands read it from the **current working directory**. [`coverde transform`](#coverde-transform) can also load a preset from another file. See [`preset`](#preset).
 
@@ -830,13 +820,13 @@ transformations:
 
 ## Reports
 
-`reports` names the reports that [`coverde render`](#coverde-render) can select. A missing `reports` key means there are no reports.
+`reports` names the reports that [`coverde report custom`](#coverde-report-custom) can select. A missing `reports` key means there are no reports.
 
 A `console` report prints one template. It sets `template`. It may set `includeSource` and `destination`. A relative destination resolves from the directory that contains `coverde.yaml`, and an absolute destination is used as given. Omitting `destination` prints the report. The template receives `root`, the coverage tree. `outputPath` on that tree is empty, because a console report does not write a page per node. `directory.files` are the files directly in that directory. Nested files are reached through `directories`. `filesLinesHit`, `filesLinesFound`, and `filesLineRate` (and the same for functions and branches) cover only those direct files. `fileDirectories` lists descendant directories that contain files, sorted by path. A console report, and a `root` or `directory` slot, may set `includeSource`. When it is true, that template's files include source text at every depth. Other templates in the same report keep the instrumented lines only.
 
-A report collapses a single-child directory chain into one node. Set `collapse: false` on a `console` or `files` report to keep a page for each directory, such as `lib`, then `src`, then `entities`. `coverde report` keeps the collapsed tree. A `files` report writes into `destination`. A relative destination is resolved from the directory that contains `coverde.yaml`. The report sets at least one of `root`, `directory`, and `file`. Each slot sets `template` and `path`. `path` is a template for that node. A directory path can read a child `outputPath`, because child paths are assigned first. Page templates also see those paths. A slot may set `variables` and `pages`. Slot `variables` merge into the template `variables` map. Each `pages` entry sets another `path` and optional `variables` that reuse the same template. A `file` slot may set `includeSource`. When it is true, that file page includes source text. `root` and `directory` slots may set it too. `assets` copies static files into the destination after the templates render. Each asset sets `from`, relative to the configuration directory, and `to`, relative to the destination. An asset may set `render: true`. Its source is then a Liquid template with `document`, `variables`, `thresholds`, `columns`, and `color`. The default is a byte copy.
+A report collapses a single-child directory chain into one node. Set `collapse: false` on a `console` or `files` report to keep a page for each directory, such as `lib`, then `src`, then `entities`. `coverde report lcov-html` keeps the collapsed tree. A `files` report writes into `destination`. A relative destination is resolved from the directory that contains `coverde.yaml`. The report sets at least one of `root`, `directory`, and `file`. Each slot sets `template` and `path`. `path` is a template for that node. A directory path can read a child `outputPath`, because child paths are assigned first. Page templates also see those paths. A slot may set `variables` and `pages`. Slot `variables` merge into the template `variables` map. Each `pages` entry sets another `path` and optional `variables` that reuse the same template. A `file` slot may set `includeSource`. When it is true, that file page includes source text. `root` and `directory` slots may set it too. `assets` copies static files into the destination after the templates render. Each asset sets `from`, relative to the configuration directory, and `to`, relative to the destination. An asset may set `render: true`. Its source is then a Liquid template with `document`, `variables`, `thresholds`, `columns`, and `color`. The default is a byte copy.
 
-A file template can read function and branch detail, not only the rates. `functionsHit`, `functionsFound`, `branchesHit`, and `branchesFound` are null when the trace never recorded that measurement. A null rate is not 0%. `minus`, `times`, and `round` accept a numeric string, the same way `plus` does, so a `--variable` or a `{% render %}` argument can be used in arithmetic. `round` of an empty value stays empty. `fixed: 2` prints `100.00` and also leaves an empty value empty. `pad` aligns text to a width, and a second argument of `right` aligns it to the right. `truncate` keeps the tail and prefixes `...` when the text is longer. `0` is still empty in `{% if %}` and `default`. Compare `hits == null` and `hits > 0`. `columns` is the terminal width, or 80 when stdout is not a terminal. `color` is true only when the report is printed to a terminal. A destination file stays plain. `colorize` wraps text with `light_red`, `light_green`, `red_bold`, `green_bold`, or `blue_bold`, and returns the text unchanged when `color` is false. `thresholds` is the `coverage` map. `{{ thresholds["pkg-min"] }}` reads one number. `sort_by_rate` sorts files or directories by a rate. A null rate stays after every number. The direction is `asc`, the default, or `desc`. Without the filter, files stay in trace order. `{% capture class %}covValue headerCovTableEntryLo{% endcapture %}` keeps the space between those class names. `{%- -%}` would remove it. `{% render %}` still sees only the arguments it was given. Each file also has `functions` (`name`, `line`, `hits`) and `branches` (`line`, `block`, `branch`, `taken`). `taken` is null when LCOV recorded `-`. Each line has the `branches` that fall on that line, so a line that ran can still show a branch that did not. There is no statement count; a statement column uses the line hit and found counts. The document and each directory expose the same hit and found totals. `document.traceModifiedAt` is the trace file's modification time in ISO-8601, or empty when the caller did not provide one. The trace text itself has no timestamp. `document.testNames` lists distinct `TN:` names in trace order. Each file has `testName`, the first non-empty `TN:` in its record. A later `TN:` on the same path does not replace it. `{{ file.path | report_path }}` is that path relative to the report destination. A relative path stays as it is. A POSIX absolute path uses `absolute`, or `absolute-2` when a file already occupies that name. A drive root uses `drive-c`, a drive-relative path uses `drive-c-relative`, and a UNC path uses `unc-server-share`. These are the same folder names `coverde report` writes. The path jail still rejects an output path that is absolute, empty, trailing-slash, or contains `..`. `file.unrecognized` lists trace lines the parser did not understand. Instrumented `DA:`, `FN:`, and `BRDA:` lines are not in that list. `file.sourceAvailable` is empty when the template did not ask for source, `true` when the source file was read, and `false` when it was requested and the file is missing. A missing file still renders, with instrumented lines and empty source text. A source file that exists but cannot be read still fails the report.
+A file template can read function and branch detail, not only the rates. `functionsHit`, `functionsFound`, `branchesHit`, and `branchesFound` are null when the trace never recorded that measurement. A null rate is not 0%. `minus`, `times`, and `round` accept a numeric string, the same way `plus` does, so a `--variable` or a `{% render %}` argument can be used in arithmetic. `round` of an empty value stays empty. `fixed: 2` prints `100.00` and also leaves an empty value empty. `pad` aligns text to a width, and a second argument of `right` aligns it to the right. `truncate` keeps the tail and prefixes `...` when the text is longer. `0` is still empty in `{% if %}` and `default`. Compare `hits == null` and `hits > 0`. `columns` is the terminal width, or 80 when stdout is not a terminal. `color` is true only when the report is printed to a terminal. A destination file stays plain. `colorize` wraps text with `light_red`, `light_green`, `red_bold`, `green_bold`, or `blue_bold`, and returns the text unchanged when `color` is false. `thresholds` is the `coverage` map. `{{ thresholds["pkg-min"] }}` reads one number. `sort_by_rate` sorts files or directories by a rate. A null rate stays after every number. The direction is `asc`, the default, or `desc`. Without the filter, files stay in trace order. `{% capture class %}covValue headerCovTableEntryLo{% endcapture %}` keeps the space between those class names. `{%- -%}` would remove it. `{% render %}` still sees only the arguments it was given. Each file also has `functions` (`name`, `line`, `hits`) and `branches` (`line`, `block`, `branch`, `taken`). `taken` is null when LCOV recorded `-`. Each line has the `branches` that fall on that line, so a line that ran can still show a branch that did not. There is no statement count; a statement column uses the line hit and found counts. The document and each directory expose the same hit and found totals. `document.traceModifiedAt` is the trace file's modification time in ISO-8601, or empty when the caller did not provide one. The trace text itself has no timestamp. `document.testNames` lists distinct `TN:` names in trace order. Each file has `testName`, the first non-empty `TN:` in its record. A later `TN:` on the same path does not replace it. `{{ file.path | report_path }}` is that path relative to the report destination. A relative path stays as it is. A POSIX absolute path uses `absolute`, or `absolute-2` when a file already occupies that name. A drive root uses `drive-c`, a drive-relative path uses `drive-c-relative`, and a UNC path uses `unc-server-share`. These are the same folder names `coverde report lcov-html` writes. The path jail still rejects an output path that is absolute, empty, trailing-slash, or contains `..`. `file.unrecognized` lists trace lines the parser did not understand. Instrumented `DA:`, `FN:`, and `BRDA:` lines are not in that list. `file.sourceAvailable` is empty when the template did not ask for source, `true` when the source file was read, and `false` when it was requested and the file is missing. A missing file still renders, with instrumented lines and empty source text. A source file that exists but cannot be read still fails the report.
 
 ```yaml
 reports:
@@ -1203,7 +1193,7 @@ $ coverde transform \
 Once at the repository root, generate the HTML report from the merged trace.
 
 ```sh
-$ coverde report \
+$ coverde report lcov-html \
   --input <root>/coverage/merged.lcov.info \
   --output <root>/coverage/html/
 ```
@@ -1273,7 +1263,7 @@ scripts:
   coverage.report:
     description: Generate an HTML coverage report
     run: >
-      coverde report
+      coverde report lcov-html
       --input "$MELOS_ROOT_PATH/coverage/merged.lcov.info"
       --output "$MELOS_ROOT_PATH/coverage/html/"
 ```
