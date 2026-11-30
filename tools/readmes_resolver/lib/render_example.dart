@@ -1,0 +1,160 @@
+import 'dart:io';
+
+import 'package:coverde/coverde.dart';
+import 'package:io/ansi.dart';
+import 'package:path/path.dart' as p;
+import 'package:readmes_resolver/example_manifest.dart';
+
+/// Text or an HTML report produced for one scenario.
+class RenderedExample {
+  /// Terminal text, already colored.
+  RenderedExample.terminal(this.ansi)
+      : reportDirectory = null,
+        page = null;
+
+  /// An lcov-html directory and the page to photograph.
+  RenderedExample.report({
+    required this.reportDirectory,
+    required this.page,
+  }) : ansi = null;
+
+  /// Colored terminal text.
+  final String? ansi;
+
+  /// Directory that holds a generated HTML report.
+  final Directory? reportDirectory;
+
+  /// Page inside [reportDirectory].
+  final String? page;
+}
+
+/// Renders [scenario] from the sample project at [sampleProject].
+Future<RenderedExample> renderExample({
+  required ExampleScenario scenario,
+  required String sampleProject,
+  required DateTime traceModifiedAt,
+  Directory? reportOutput,
+}) {
+  return switch (scenario.kind) {
+    'console' => _console(scenario, sampleProject),
+    'check' => _check(scenario, sampleProject),
+    'lcov-html' => _lcov(
+        scenario,
+        sampleProject,
+        traceModifiedAt,
+        reportOutput,
+      ),
+    _ => throw FormatException('Unknown scenario kind ${scenario.kind}.'),
+  };
+}
+
+Future<RenderedExample> _console(
+  ExampleScenario scenario,
+  String sampleProject,
+) async {
+  final level = ConsoleReportLevel.values.firstWhere(
+    (level) => level.identifier == scenario.consoleLevel,
+    orElse: () => throw FormatException(
+      'Unknown console level ${scenario.consoleLevel}.',
+    ),
+  );
+  final document = _document(
+    scenario: scenario,
+    sampleProject: sampleProject,
+    traceModifiedAt: null,
+  );
+  final ansi = await overrideAnsiOutput(
+    true,
+    () => renderConsoleReport(
+      document: document,
+      sources: _RootedSourceReader(sampleProject),
+      level: level,
+    ),
+  );
+  return RenderedExample.terminal(ansi);
+}
+
+Future<RenderedExample> _check(
+  ExampleScenario scenario,
+  String sampleProject,
+) async {
+  final document = _document(
+    scenario: scenario,
+    sampleProject: sampleProject,
+    traceModifiedAt: null,
+  );
+  final sourceRoot = scenario.fixture == 'missing'
+      ? Directory.systemTemp.createTempSync('coverde_missing_source_')
+      : Directory(sampleProject);
+  final previous = Directory.current;
+  Directory.current = sourceRoot;
+  try {
+    final ansi = await overrideAnsiOutput(
+      true,
+      () => renderCheckReport(document: document),
+    );
+    return RenderedExample.terminal(ansi);
+  } finally {
+    Directory.current = previous;
+    if (scenario.fixture == 'missing' && sourceRoot.existsSync()) {
+      sourceRoot.deleteSync(recursive: true);
+    }
+  }
+}
+
+Future<RenderedExample> _lcov(
+  ExampleScenario scenario,
+  String sampleProject,
+  DateTime traceModifiedAt,
+  Directory? reportOutput,
+) async {
+  final page = scenario.page;
+  if (page == null) {
+    throw FormatException('${scenario.output} is missing page.');
+  }
+  final output =
+      reportOutput ?? Directory.systemTemp.createTempSync('coverde_lcov_html_');
+  final document = _document(
+    scenario: scenario,
+    sampleProject: sampleProject,
+    traceModifiedAt: traceModifiedAt,
+  );
+  await renderLcovHtmlReport(
+    document: document,
+    sources: _RootedSourceReader(sampleProject),
+    output: output,
+    date: traceModifiedAt,
+  );
+  return RenderedExample.report(reportDirectory: output, page: page);
+}
+
+CoverageDocument _document({
+  required ExampleScenario scenario,
+  required String sampleProject,
+  required DateTime? traceModifiedAt,
+}) {
+  final tracePath = p.join(sampleProject, scenario.input);
+  var trace = File(tracePath).readAsStringSync();
+  if (scenario.fixture == 'covered') trace = _coverAll(trace);
+  return CoverageDocument.parse(trace, traceModifiedAt: traceModifiedAt);
+}
+
+String _coverAll(String trace) {
+  return trace.split('\n').map((line) {
+    if (!line.startsWith('DA:')) return line;
+    final comma = line.indexOf(',');
+    return '${line.substring(0, comma)},1';
+  }).join('\n');
+}
+
+final class _RootedSourceReader implements CoverageSourceReader {
+  const _RootedSourceReader(this.root);
+
+  final String root;
+
+  @override
+  List<String>? readLines(String path) {
+    final resolved = p.isAbsolute(path) ? path : p.join(root, path);
+    return const FileCoverageSourceReader().readLines(resolved);
+  }
+}

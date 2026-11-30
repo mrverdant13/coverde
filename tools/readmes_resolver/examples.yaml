@@ -1,0 +1,89 @@
+# Trace time printed in the HTML report. Generate with TZ=UTC.
+traceModifiedAt: 2026-11-25T14:57:05.000Z
+github:
+  owner: mrverdant13
+  repo: coverde
+  ref: main
+sampleProject: tools/readmes_resolver/lib/sample_project
+scenarios:
+  - kind: console
+    prompt: coverde report console
+    args: [--input, coverage/lcov.info]
+    fixture: sample
+    caption: Show uncovered source
+    output: packages/coverde_cli/doc/examples/terminal/coverde-report-console.png
+    markdown: packages/coverde_cli/doc/examples/markdown/coverde-report-console.md
+  - kind: console
+    prompt: >-
+      coverde report console --file-coverage-log-level line-numbers
+    args:
+      - --input
+      - coverage/lcov.info
+      - --file-coverage-log-level
+      - line-numbers
+    fixture: sample
+    caption: Show uncovered line numbers only
+    output: >-
+      packages/coverde_cli/doc/examples/terminal/coverde-report-console-file-coverage-log-level-line-numbers.png
+    markdown: packages/coverde_cli/doc/examples/markdown/coverde-report-console.md
+    pubdev: true
+  - kind: console
+    prompt: >-
+      coverde report console --input coverage/custom.lcov.info
+      --file-coverage-log-level none
+    args:
+      - --input
+      - coverage/custom.lcov.info
+      - --file-coverage-log-level
+      - none
+    fixture: sample
+    caption: Show resulting coverage only
+    output: >-
+      packages/coverde_cli/doc/examples/terminal/coverde-report-console-i-coverage-custom-lcov-info-file-coverage-log-level-none.png
+    markdown: packages/coverde_cli/doc/examples/markdown/coverde-report-console.md
+  - kind: check
+    prompt: coverde check 50
+    args: ["50", --input, coverage/lcov.info]
+    fixture: sample
+    caption: Show uncovered source
+    output: packages/coverde_cli/doc/examples/terminal/coverde-check-50.png
+    markdown: packages/coverde_cli/doc/examples/markdown/coverde-check.md
+    pubdev: true
+  - kind: check
+    prompt: coverde check 100
+    args: ["100", --input, coverage/lcov.info]
+    fixture: missing
+    caption: Show uncovered line numbers when the source is missing
+    output: >-
+      packages/coverde_cli/doc/examples/terminal/coverde-check-file-coverage-log-level-line-numbers-100.png
+    markdown: packages/coverde_cli/doc/examples/markdown/coverde-check.md
+  - kind: check
+    prompt: coverde check --input coverage/custom.lcov.info 75
+    args: ["75", --input, coverage/custom.lcov.info]
+    fixture: covered
+    caption: Show the global rate when every line is covered
+    output: >-
+      packages/coverde_cli/doc/examples/terminal/coverde-check-i-coverage-custom-lcov-info-file-coverage-log-level-none-75.png
+    markdown: packages/coverde_cli/doc/examples/markdown/coverde-check.md
+  - kind: lcov-html
+    prompt: coverde report lcov-html
+    args: [--input, coverage/lcov.info, --output, coverage/html/]
+    fixture: sample
+    page: lib/index.html
+    caption: Directory view
+    output: >-
+      packages/coverde_cli/doc/examples/browser/coverde-report-lcov-html-dir.png
+    markdown: >-
+      packages/coverde_cli/doc/examples/markdown/coverde-report-lcov-html.md
+    pubdev: true
+  - kind: lcov-html
+    prompt: coverde report lcov-html
+    args: [--input, coverage/lcov.info, --output, coverage/html/]
+    fixture: sample
+    page: lib/source_01.dart.gcov.html
+    caption: File view
+    output: >-
+      packages/coverde_cli/doc/examples/browser/coverde-report-lcov-html-file.png
+    markdown: >-
+      packages/coverde_cli/doc/examples/markdown/coverde-report-lcov-html.md
+    pubdev: true
