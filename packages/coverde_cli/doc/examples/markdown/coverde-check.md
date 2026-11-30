@@ -1,4 +1,11 @@
 <details>
+<summary>Show uncovered source</summary>
+
+![coverde-check-50.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-50.png)
+
+</details>
+
+<details>
 <summary>Show uncovered line numbers when the source is missing</summary>
 
 ![coverde-check-file-coverage-log-level-line-numbers-100.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-file-coverage-log-level-line-numbers-100.png)

@@ -465,6 +465,13 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
 ### Examples
 
 <details>
+<summary>Show uncovered source</summary>
+
+![coverde-check-50.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-50.png)
+
+</details>
+
+<details>
 <summary>Show uncovered line numbers when the source is missing</summary>
 
 ![coverde-check-file-coverage-log-level-line-numbers-100.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/terminal/coverde-check-file-coverage-log-level-line-numbers-100.png)
@@ -723,8 +730,19 @@ Generate the report inside REPORT_DIR from the TRACE_FILE trace files.
 
 ### Examples
 
+<details>
+<summary>Directory view</summary>
+
 ![coverde-report-lcov-html-dir.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-lcov-html-dir.png)
+
+</details>
+
+<details>
+<summary>File view</summary>
+
 ![coverde-report-lcov-html-file.png](https://raw.githubusercontent.com/mrverdant13/coverde/main/packages/coverde_cli/doc/examples/browser/coverde-report-lcov-html-file.png)
+
+</details>
 
 ## `coverde report custom`
 
