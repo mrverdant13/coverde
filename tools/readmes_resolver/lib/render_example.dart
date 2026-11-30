@@ -140,11 +140,22 @@ CoverageDocument _document({
 }
 
 String _coverAll(String trace) {
-  return trace.split('\n').map((line) {
-    if (!line.startsWith('DA:')) return line;
-    final comma = line.indexOf(',');
-    return '${line.substring(0, comma)},1';
-  }).join('\n');
+  var covered = 0;
+  final lines = [
+    for (final line in trace.split('\n'))
+      if (line.startsWith('DA:'))
+        () {
+          covered++;
+          final comma = line.indexOf(',');
+          return '${line.substring(0, comma)},1';
+        }()
+      else
+        line,
+  ];
+  return [
+    for (final line in lines)
+      if (line.startsWith('LH:')) 'LH:$covered' else line,
+  ].join('\n');
 }
 
 final class _RootedSourceReader implements CoverageSourceReader {
