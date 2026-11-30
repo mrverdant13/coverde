@@ -84,6 +84,8 @@ Future<void> chromeScreenshot({
   final result = await Process.run(chrome, [
     '--headless=new',
     '--disable-gpu',
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
     '--hide-scrollbars',
     '--force-device-scale-factor=1',
     '--window-size=$width,$height',
