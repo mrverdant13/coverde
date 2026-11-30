@@ -162,8 +162,12 @@ File _htmlFor(
 }
 
 int _height(RenderedExample rendered) {
+  final page = rendered.page;
+  if (page != null) {
+    return page.endsWith('index.html') ? 440 : 760;
+  }
   final ansi = rendered.ansi;
-  if (ansi == null) return 900;
+  if (ansi == null) return 760;
   final lines = '\n'.allMatches(ansi).length + 1;
   return (180 + lines * 22).clamp(320, 1400);
 }
