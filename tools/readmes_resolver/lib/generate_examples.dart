@@ -26,7 +26,7 @@ Future<void> generateExamples({
   final shoot = screenshot ?? chromeScreenshot;
   final sampleProject = p.join(repoRoot, manifest.sampleProject);
   final scratch = Directory.systemTemp.createTempSync('coverde_examples_');
-  final reports = <String, RenderedExample>{};
+  final reports = <ExampleFixture, ReportRenderedExample>{};
   try {
     for (final scenario in manifest.scenarios) {
       final rendered = await _render(
@@ -107,34 +107,44 @@ Future<RenderedExample> _render({
   required String sampleProject,
   required DateTime traceModifiedAt,
   required Directory scratch,
-  required Map<String, RenderedExample> reports,
+  required Map<ExampleFixture, ReportRenderedExample> reports,
   required Future<RenderedExample> Function(ExampleScenario scenario)? render,
 }) async {
   if (render != null) return await render(scenario);
-  if (scenario.kind != 'lcov-html') {
+  if (scenario.kind != ExampleKind.lcovHtml) {
     return await renderExample(
       scenario: scenario,
       sampleProject: sampleProject,
       traceModifiedAt: traceModifiedAt,
     );
   }
+  final page = scenario.page;
+  if (page == null) {
+    throw FormatException('${scenario.output} is missing page.');
+  }
   final cached = reports[scenario.fixture];
   if (cached != null) {
-    return RenderedExample.report(
+    return ReportRenderedExample(
       reportDirectory: cached.reportDirectory,
-      page: scenario.page,
+      page: page,
     );
   }
-  final output = Directory(p.join(scratch.path, 'lcov-${scenario.fixture}'))
-    ..createSync();
+  final output = Directory(
+    p.join(scratch.path, 'lcov-${scenario.fixture.identifier}'),
+  )..createSync();
   final rendered = await renderExample(
     scenario: scenario,
     sampleProject: sampleProject,
     traceModifiedAt: traceModifiedAt,
     reportOutput: output,
   );
-  reports[scenario.fixture] = rendered;
-  return rendered;
+  switch (rendered) {
+    case ReportRenderedExample():
+      reports[scenario.fixture] = rendered;
+      return rendered;
+    case TerminalRenderedExample():
+      throw StateError('${scenario.output} did not render an HTML report.');
+  }
 }
 
 File _htmlFor(
@@ -142,34 +152,28 @@ File _htmlFor(
   RenderedExample rendered,
   Directory scratch,
 ) {
-  final ansi = rendered.ansi;
-  if (ansi != null) {
-    return File(p.join(scratch.path, '${scenario.output.hashCode}.html'))
-      ..writeAsStringSync(
-        terminalCardHtml(prompt: scenario.prompt, ansi: ansi),
-      );
+  switch (rendered) {
+    case TerminalRenderedExample(:final ansi):
+      return File(p.join(scratch.path, '${scenario.output.hashCode}.html'))
+        ..writeAsStringSync(
+          terminalCardHtml(prompt: scenario.prompt, ansi: ansi),
+        );
+    case ReportRenderedExample(:final reportDirectory, :final page):
+      final file = File(p.join(reportDirectory.path, page));
+      if (!file.existsSync()) {
+        throw StateError('Report page ${file.path} was not generated.');
+      }
+      return file;
   }
-  final directory = rendered.reportDirectory;
-  final page = rendered.page;
-  if (directory == null || page == null) {
-    throw StateError('${scenario.output} produced no HTML.');
-  }
-  final file = File(p.join(directory.path, page));
-  if (!file.existsSync()) {
-    throw StateError('Report page ${file.path} was not generated.');
-  }
-  return file;
 }
 
 int _height(RenderedExample rendered) {
-  final page = rendered.page;
-  if (page != null) {
-    return page.endsWith('index.html') ? 440 : 760;
-  }
-  final ansi = rendered.ansi;
-  if (ansi == null) return 760;
-  final lines = '\n'.allMatches(ansi).length + 1;
-  return (180 + lines * 22).clamp(320, 1400);
+  return switch (rendered) {
+    ReportRenderedExample(:final page) =>
+      page.endsWith('index.html') ? 440 : 760,
+    TerminalRenderedExample(:final ansi) =>
+      (180 + ('\n'.allMatches(ansi).length + 1) * 22).clamp(320, 1400),
+  };
 }
 
 void _writeMarkdown(ExampleManifest manifest, String repoRoot) {

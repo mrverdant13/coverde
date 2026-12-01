@@ -39,7 +39,7 @@ void main() {
     );
     expect(
       manifest.scenarios.map((scenario) => scenario.kind).toSet(),
-      {'console', 'check', 'lcov-html'},
+      {ExampleKind.console, ExampleKind.check, ExampleKind.lcovHtml},
     );
   });
 
@@ -67,10 +67,10 @@ void main() {
       sampleProject: 'unused',
       scenarios: [
         ExampleScenario(
-          kind: 'check',
+          kind: ExampleKind.check,
           prompt: 'coverde check 50',
           args: const ['50'],
-          fixture: 'sample',
+          fixture: ExampleFixture.sample,
           caption: 'Show uncovered source',
           output: output,
           markdown: markdown,
@@ -91,7 +91,7 @@ void main() {
         expect(html.readAsStringSync(), contains('→ coverde check 50'));
         png.writeAsStringSync('png');
       },
-      render: (scenario) async => RenderedExample.terminal('ok'),
+      render: (scenario) async => const RenderedExample.terminal('ok'),
     );
 
     expect(File(p.join(root.path, output)).readAsStringSync(), 'png');
@@ -107,10 +107,10 @@ void main() {
     final sample = Directory('lib/sample_project');
     expect(sample.existsSync(), isTrue);
     final scenario = ExampleScenario(
-      kind: 'console',
+      kind: ExampleKind.console,
       prompt: 'coverde report console',
       args: const ['--input', 'coverage/lcov.info'],
-      fixture: 'sample',
+      fixture: ExampleFixture.sample,
       caption: 'Show uncovered source',
       output: 'out.png',
       markdown: 'out.md',
@@ -121,15 +121,20 @@ void main() {
       sampleProject: sample.path,
       traceModifiedAt: DateTime.utc(2026, 11, 25, 14, 57, 5),
     );
-    expect(rendered.ansi, contains('source_01.dart'));
-    expect(rendered.ansi, contains('\x1B['));
+    switch (rendered) {
+      case TerminalRenderedExample(:final ansi):
+        expect(ansi, contains('source_01.dart'));
+        expect(ansi, contains('\x1B['));
+      case ReportRenderedExample():
+        fail('expected terminal output');
+    }
 
     final report = await renderExample(
       scenario: ExampleScenario(
-        kind: 'lcov-html',
+        kind: ExampleKind.lcovHtml,
         prompt: 'coverde report lcov-html',
         args: const ['--input', 'coverage/lcov.info'],
-        fixture: 'sample',
+        fixture: ExampleFixture.sample,
         caption: 'Directory view',
         output: 'dir.png',
         markdown: 'dir.md',
@@ -139,10 +144,14 @@ void main() {
       sampleProject: sample.path,
       traceModifiedAt: DateTime.utc(2026, 11, 25, 14, 57, 5),
     );
-    addTearDown(() => report.reportDirectory?.deleteSync(recursive: true));
-    final index = File(p.join(report.reportDirectory!.path, 'lib/index.html'));
+    final directory = switch (report) {
+      ReportRenderedExample(:final reportDirectory) => reportDirectory,
+      TerminalRenderedExample() => fail('expected an HTML report'),
+    };
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final index = File(p.join(directory.path, 'lib/index.html'));
     final file = File(
-      p.join(report.reportDirectory!.path, 'lib/source_01.dart.gcov.html'),
+      p.join(directory.path, 'lib/source_01.dart.gcov.html'),
     );
     expect(index.existsSync(), isTrue);
     expect(file.existsSync(), isTrue);

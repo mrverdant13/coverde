@@ -6,26 +6,41 @@ import 'package:path/path.dart' as p;
 import 'package:readmes_resolver/example_manifest.dart';
 
 /// Text or an HTML report produced for one scenario.
-class RenderedExample {
+sealed class RenderedExample {
+  const RenderedExample();
+
   /// Terminal text, already colored.
-  RenderedExample.terminal(this.ansi)
-      : reportDirectory = null,
-        page = null;
+  const factory RenderedExample.terminal(String ansi) = TerminalRenderedExample;
 
   /// An lcov-html directory and the page to photograph.
-  RenderedExample.report({
-    required this.reportDirectory,
-    required this.page,
-  }) : ansi = null;
+  const factory RenderedExample.report({
+    required Directory reportDirectory,
+    required String page,
+  }) = ReportRenderedExample;
+}
+
+/// Colored terminal text.
+final class TerminalRenderedExample extends RenderedExample {
+  /// Creates terminal text.
+  const TerminalRenderedExample(this.ansi);
 
   /// Colored terminal text.
-  final String? ansi;
+  final String ansi;
+}
+
+/// An lcov-html directory and the page to photograph.
+final class ReportRenderedExample extends RenderedExample {
+  /// Creates an HTML report page.
+  const ReportRenderedExample({
+    required this.reportDirectory,
+    required this.page,
+  });
 
   /// Directory that holds a generated HTML report.
-  final Directory? reportDirectory;
+  final Directory reportDirectory;
 
   /// Page inside [reportDirectory].
-  final String? page;
+  final String page;
 }
 
 /// Renders [scenario] from the sample project at [sampleProject].
@@ -36,15 +51,14 @@ Future<RenderedExample> renderExample({
   Directory? reportOutput,
 }) {
   return switch (scenario.kind) {
-    'console' => _console(scenario, sampleProject),
-    'check' => _check(scenario, sampleProject),
-    'lcov-html' => _lcov(
+    ExampleKind.console => _console(scenario, sampleProject),
+    ExampleKind.check => _check(scenario, sampleProject),
+    ExampleKind.lcovHtml => _lcov(
         scenario,
         sampleProject,
         traceModifiedAt,
         reportOutput,
       ),
-    _ => throw FormatException('Unknown scenario kind ${scenario.kind}.'),
   };
 }
 
@@ -52,12 +66,6 @@ Future<RenderedExample> _console(
   ExampleScenario scenario,
   String sampleProject,
 ) async {
-  final level = ConsoleReportLevel.values.firstWhere(
-    (level) => level.identifier == scenario.consoleLevel,
-    orElse: () => throw FormatException(
-      'Unknown console level ${scenario.consoleLevel}.',
-    ),
-  );
   final document = _document(
     scenario: scenario,
     sampleProject: sampleProject,
@@ -68,7 +76,7 @@ Future<RenderedExample> _console(
     () => renderConsoleReport(
       document: document,
       sources: _RootedSourceReader(sampleProject),
-      level: level,
+      level: scenario.consoleLevel,
     ),
   );
   return RenderedExample.terminal(ansi);
@@ -83,9 +91,11 @@ Future<RenderedExample> _check(
     sampleProject: sampleProject,
     traceModifiedAt: null,
   );
-  final sourceRoot = scenario.fixture == 'missing'
-      ? Directory.systemTemp.createTempSync('coverde_missing_source_')
-      : Directory(sampleProject);
+  final sourceRoot = switch (scenario.fixture) {
+    ExampleFixture.missing =>
+      Directory.systemTemp.createTempSync('coverde_missing_source_'),
+    ExampleFixture.sample || ExampleFixture.covered => Directory(sampleProject),
+  };
   final previous = Directory.current;
   Directory.current = sourceRoot;
   try {
@@ -96,7 +106,7 @@ Future<RenderedExample> _check(
     return RenderedExample.terminal(ansi);
   } finally {
     Directory.current = previous;
-    if (scenario.fixture == 'missing' && sourceRoot.existsSync()) {
+    if (scenario.fixture == ExampleFixture.missing && sourceRoot.existsSync()) {
       sourceRoot.deleteSync(recursive: true);
     }
   }
@@ -135,7 +145,7 @@ CoverageDocument _document({
 }) {
   final tracePath = p.join(sampleProject, scenario.input);
   var trace = File(tracePath).readAsStringSync();
-  if (scenario.fixture == 'covered') trace = _coverAll(trace);
+  if (scenario.fixture == ExampleFixture.covered) trace = _coverAll(trace);
   return CoverageDocument.parse(trace, traceModifiedAt: traceModifiedAt);
 }
 

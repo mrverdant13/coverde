@@ -1,4 +1,59 @@
+import 'package:coverde/coverde.dart';
 import 'package:yaml/yaml.dart';
+
+/// Which command a scenario renders.
+enum ExampleKind {
+  /// `coverde report console`.
+  console('console'),
+
+  /// `coverde check`.
+  check('check'),
+
+  /// `coverde report lcov-html`.
+  lcovHtml('lcov-html');
+
+  const ExampleKind(this.identifier);
+
+  /// Manifest value for this kind.
+  final String identifier;
+
+  /// Parses a manifest [value].
+  static ExampleKind parse(String value) {
+    return switch (value) {
+      'console' => console,
+      'check' => check,
+      'lcov-html' => lcovHtml,
+      _ => throw FormatException('Unknown scenario kind $value.'),
+    };
+  }
+}
+
+/// Which sample trace a scenario renders.
+enum ExampleFixture {
+  /// The sample project trace, with its real hit counts.
+  sample('sample'),
+
+  /// The sample trace, read from a directory that has no source.
+  missing('missing'),
+
+  /// The sample trace with every instrumented line marked covered.
+  covered('covered');
+
+  const ExampleFixture(this.identifier);
+
+  /// Manifest value for this fixture.
+  final String identifier;
+
+  /// Parses a manifest [value].
+  static ExampleFixture parse(String value) {
+    return switch (value) {
+      'sample' => sample,
+      'missing' => missing,
+      'covered' => covered,
+      _ => throw FormatException('Unknown scenario fixture $value.'),
+    };
+  }
+}
 
 /// A scenario the example generator renders and screenshots.
 class ExampleScenario {
@@ -15,8 +70,8 @@ class ExampleScenario {
     this.page,
   });
 
-  /// `console`, `check`, or `lcov-html`.
-  final String kind;
+  /// Command this scenario renders.
+  final ExampleKind kind;
 
   /// Command line drawn in the terminal card.
   final String prompt;
@@ -24,8 +79,8 @@ class ExampleScenario {
   /// CLI arguments after the command name.
   final List<String> args;
 
-  /// `sample`, `missing`, or `covered`.
-  final String fixture;
+  /// Sample trace this scenario renders.
+  final ExampleFixture fixture;
 
   /// `<details>` summary for the markdown wrapper.
   final String caption;
@@ -43,10 +98,16 @@ class ExampleScenario {
   final String? page;
 
   /// `--file-coverage-log-level` value, or the console default.
-  String get consoleLevel {
+  ConsoleReportLevel get consoleLevel {
     final index = args.indexOf('--file-coverage-log-level');
-    if (index == -1 || index + 1 >= args.length) return 'line-content';
-    return args[index + 1];
+    if (index == -1 || index + 1 >= args.length) {
+      return ConsoleReportLevel.lineContent;
+    }
+    final value = args[index + 1];
+    return ConsoleReportLevel.values.firstWhere(
+      (level) => level.identifier == value,
+      orElse: () => throw FormatException('Unknown console level $value.'),
+    );
   }
 
   /// `--input` value, or the CLI default trace.
@@ -135,10 +196,10 @@ ExampleScenario _scenario(Object? raw, int index) {
     throw FormatException('Scenario $index is missing args.');
   }
   return ExampleScenario(
-    kind: _string(raw, 'kind'),
+    kind: ExampleKind.parse(_string(raw, 'kind')),
     prompt: _string(raw, 'prompt'),
     args: [for (final arg in args) '$arg'],
-    fixture: _string(raw, 'fixture'),
+    fixture: ExampleFixture.parse(_string(raw, 'fixture')),
     caption: _string(raw, 'caption'),
     output: _string(raw, 'output'),
     markdown: _string(raw, 'markdown'),
