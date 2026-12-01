@@ -26,7 +26,7 @@ Future<void> generateExamples({
   final shoot = screenshot ?? chromeScreenshot;
   final sampleProject = p.join(repoRoot, manifest.sampleProject);
   final scratch = Directory.systemTemp.createTempSync('coverde_examples_');
-  final reports = <ExampleFixture, ReportRenderedExample>{};
+  final reports = <_HtmlReportKey, ReportRenderedExample>{};
   try {
     for (final scenario in manifest.scenarios) {
       final rendered = await _render(
@@ -102,12 +102,14 @@ Future<void> chromeScreenshot({
   }
 }
 
+typedef _HtmlReportKey = ({ExampleFixture fixture, String input});
+
 Future<RenderedExample> _render({
   required ExampleScenario scenario,
   required String sampleProject,
   required DateTime traceModifiedAt,
   required Directory scratch,
-  required Map<ExampleFixture, ReportRenderedExample> reports,
+  required Map<_HtmlReportKey, ReportRenderedExample> reports,
   required Future<RenderedExample> Function(ExampleScenario scenario)? render,
 }) async {
   if (render != null) return await render(scenario);
@@ -122,16 +124,16 @@ Future<RenderedExample> _render({
   if (page == null) {
     throw FormatException('${scenario.output} is missing page.');
   }
-  final cached = reports[scenario.fixture];
+  final key = (fixture: scenario.fixture, input: scenario.input);
+  final cached = reports[key];
   if (cached != null) {
     return ReportRenderedExample(
       reportDirectory: cached.reportDirectory,
       page: page,
     );
   }
-  final output = Directory(
-    p.join(scratch.path, 'lcov-${scenario.fixture.identifier}'),
-  )..createSync();
+  final output = Directory(p.join(scratch.path, 'lcov-${reports.length}'))
+    ..createSync();
   final rendered = await renderExample(
     scenario: scenario,
     sampleProject: sampleProject,
@@ -140,7 +142,7 @@ Future<RenderedExample> _render({
   );
   switch (rendered) {
     case ReportRenderedExample():
-      reports[scenario.fixture] = rendered;
+      reports[key] = rendered;
       return rendered;
     case TerminalRenderedExample():
       throw StateError('${scenario.output} did not render an HTML report.');

@@ -103,6 +103,71 @@ void main() {
     );
   });
 
+  test('html reports are reused only for the same fixture and input', () async {
+    final root = Directory.systemTemp.createTempSync('coverde_examples_cache_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final sample = Directory('lib/sample_project').absolute.path;
+    final reports = <String, String>{};
+
+    ExampleScenario scenario({
+      required String input,
+      required String page,
+      required String output,
+    }) {
+      return ExampleScenario(
+        kind: ExampleKind.lcovHtml,
+        prompt: 'coverde report lcov-html',
+        args: ['--input', input],
+        fixture: ExampleFixture.sample,
+        caption: page,
+        output: output,
+        markdown: 'examples.md',
+        pubdev: false,
+        page: page,
+      );
+    }
+
+    await generateExamples(
+      manifest: ExampleManifest(
+        traceModifiedAt: DateTime.utc(2026, 11, 25, 14, 57, 5),
+        owner: 'mrverdant13',
+        repo: 'coverde',
+        ref: 'main',
+        sampleProject: sample,
+        scenarios: [
+          scenario(
+            input: 'coverage/lcov.info',
+            page: 'lib/index.html',
+            output: 'dir.png',
+          ),
+          scenario(
+            input: 'coverage/custom.lcov.info',
+            page: 'lib/index.html',
+            output: 'custom.png',
+          ),
+          scenario(
+            input: 'coverage/lcov.info',
+            page: 'lib/source_01.dart.gcov.html',
+            output: 'file.png',
+          ),
+        ],
+      ),
+      repoRoot: root.path,
+      screenshot: ({
+        required html,
+        required png,
+        required width,
+        required height,
+      }) async {
+        reports[p.basename(png.path)] = html.parent.parent.path;
+        png.writeAsStringSync('png');
+      },
+    );
+
+    expect(reports['dir.png'], reports['file.png']);
+    expect(reports['dir.png'], isNot(reports['custom.png']));
+  });
+
   test('sample project renders colored console and html output', () async {
     final sample = Directory('lib/sample_project');
     expect(sample.existsSync(), isTrue);

@@ -4,6 +4,7 @@ brda
 brf
 brh
 canonicalize
+Consolas
 csslib
 efghijk
 endcapture
@@ -14,6 +15,7 @@ fnf
 fnh
 forloop
 linkifies
+Menlo
 mocktail
 pana
 posix
