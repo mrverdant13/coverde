@@ -195,7 +195,7 @@ scripts:
   docs.examples:
     description: Regenerate CLI README example images
     run: >-
-      TZ=UTC {{dart}} run
+      env TZ=UTC {{dart}} run
       ${RIPPLE_ROOT_PATH}/tools/readmes_resolver/lib/generate_examples.dart
 
   clean:
