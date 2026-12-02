@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:args/command_runner.dart';
 import 'package:collection/collection.dart';
 import 'package:coverde/coverde.dart';
 import 'package:path/path.dart' as p;
-import 'package:recase/recase.dart' as recase;
+import 'package:recase/recase.dart';
 
 /// Gets the git remote URL from the repository.
 ///
@@ -58,17 +59,7 @@ Future<String?> _getGitRemoteUrl(String workingDirectory) async {
 
 /// Resolves the base URL for a docs asset.
 Future<Uri?> _resolveDocsAssetBaseUri(String readmePath) async {
-  final readmeDir = Directory(p.dirname(readmePath));
-  final repoRootPath = () {
-    var currentDir = readmeDir.absolute;
-    while (currentDir.path != currentDir.parent.path) {
-      final gitDir = Directory(p.join(currentDir.path, '.git'));
-      if (gitDir.existsSync()) {
-        return currentDir.path;
-      }
-      currentDir = currentDir.parent;
-    }
-  }();
+  final repoRootPath = _findRepoRoot(p.dirname(readmePath));
   if (repoRootPath == null) return null;
   final remoteUrl = await _getGitRemoteUrl(repoRootPath);
   if (remoteUrl == null) return null;
@@ -90,10 +81,22 @@ Future<Uri?> _resolveDocsAssetBaseUri(String readmePath) async {
   return uri;
 }
 
-Future<void> main(List<String> args) async {
-  final runner = CoverdeCommandRunner();
-  final commands = runner.featureCommands.toSet();
+/// Walks up from [startDirectory] to the repository root.
+///
+/// A linked worktree stores `.git` as a file, so this accepts either a file
+/// or a directory.
+String? _findRepoRoot(String startDirectory) {
+  var current = Directory(startDirectory).absolute;
+  while (true) {
+    final gitType = FileSystemEntity.typeSync(p.join(current.path, '.git'));
+    if (gitType != FileSystemEntityType.notFound) return current.path;
+    final parent = current.parent;
+    if (parent.path == current.path) return null;
+    current = parent;
+  }
+}
 
+Future<void> main(List<String> args) async {
   final parser = ArgParser(allowTrailingOptions: false)
     ..addOption(
       'readme',
@@ -103,14 +106,35 @@ Future<void> main(List<String> args) async {
       'example-dirs',
     );
   final argResults = parser.parse(args);
-  final readmePath = argResults.option('readme')!;
-  final exampleDirPaths = argResults.multiOption('example-dirs');
+  await resolveRootReadme(
+    readmePath: argResults.option('readme')!,
+    exampleDirPaths: argResults.multiOption('example-dirs'),
+  );
+}
+
+/// Rewrites the CLI feature and update-check regions of [readmePath].
+///
+/// [docsAssetBaseUri] overrides git remote discovery. Tests pass a fixed URI
+/// so example links do not depend on the machine's git config.
+Future<void> resolveRootReadme({
+  required String readmePath,
+  required List<String> exampleDirPaths,
+  CoverdeCommandRunner? commandRunner,
+  Uri? docsAssetBaseUri,
+}) async {
+  final runner = commandRunner ?? CoverdeCommandRunner();
+  final documented = _documentCommands(
+    commands: runner.commands,
+    executableName: runner.executableName,
+  );
+  final flat = _flatten(documented);
 
   final readmeFile = File(readmePath);
   if (!readmeFile.existsSync()) readmeFile.createSync(recursive: true);
   final initialReadmeContent = readmeFile.readAsStringSync();
 
-  final docsAssetBaseUri = await _resolveDocsAssetBaseUri(readmePath);
+  final resolvedDocsAssetBaseUri =
+      docsAssetBaseUri ?? await _resolveDocsAssetBaseUri(readmePath);
 
   const updateChecksToken = '<!-- UPDATE CHECKS -->';
   final updateChecksRegex = RegExp(
@@ -142,73 +166,19 @@ Future<void> main(List<String> args) async {
       .map((path) => Directory(path).listSync().whereType<File>())
       .expand((it) => it)
       .sortedBy((it) => it.path);
+  final examplesByCommand = _assignExamples(flat, exampleFiles);
 
-  final features = await Future.wait([
-    for (final command in commands)
-      Future(() async {
-        final commandInvocation = '${runner.executableName} ${command.name}';
-        final detailsBuffer = StringBuffer();
-        final overview = [
-          '- [**${command.sanitizedSummary}**]',
-          '(#${commandInvocation.paramCase})',
-        ].join();
-
-        detailsBuffer
-          ..writeln('## `$commandInvocation`')
-          ..writeln()
-          ..writeln(
-            command.markdownMultiline,
-          );
-        final commandExampleFiles = exampleFiles.where(
-          (file) {
-            final name = p.basenameWithoutExtension(file.path);
-            final extension = p.extension(file.path);
-            return name.startsWith(commandInvocation.paramCase) &&
-                ['.png', '.md'].contains(extension);
-          },
-        );
-        final hasMarkdownExample = commandExampleFiles.any(
-          (file) => p.extension(file.path) == '.md',
-        );
-        final renderedExampleFiles = hasMarkdownExample
-            ? commandExampleFiles.where(
-                (file) => p.extension(file.path) == '.md',
-              )
-            : commandExampleFiles;
-        if (renderedExampleFiles.isNotEmpty && docsAssetBaseUri != null) {
-          detailsBuffer
-            ..writeln()
-            ..writeln('### Examples')
-            ..writeln();
-          for (final commandExampleFile in renderedExampleFiles) {
-            final exampleExtension = p.extension(commandExampleFile.path);
-            if (exampleExtension == '.png') {
-              final referenceableExamplePath = p.relative(
-                commandExampleFile.path,
-                from: p.dirname(readmePath),
-              );
-              final path = p.url.joinAll([
-                docsAssetBaseUri.path,
-                ...p.split(referenceableExamplePath).map(Uri.encodeComponent),
-              ]);
-              final exampleUri = docsAssetBaseUri.replace(path: path);
-              detailsBuffer.writeln(
-                '![${p.basename(commandExampleFile.path)}]'
-                '($exampleUri)',
-              );
-            } else if (exampleExtension == '.md') {
-              detailsBuffer.writeln(
-                commandExampleFile.readAsStringSync().trim(),
-              );
-            }
-          }
-        }
-        return (
-          overview: overview,
-          details: detailsBuffer.toString(),
-        );
-      }),
-  ]);
+  final overviews = documented.map(_overview).join('\n');
+  final details = flat
+      .map(
+        (node) => _details(
+          node: node,
+          exampleFiles: examplesByCommand[node] ?? const [],
+          readmePath: readmePath,
+          docsAssetBaseUri: resolvedDocsAssetBaseUri,
+        ),
+      )
+      .join('\n\n');
 
   final readmeContentWithFeatures = initialReadmeContent
       .replaceAll(
@@ -224,9 +194,9 @@ $updateChecksToken
         featuresRegex,
         '''
 $featuresToken
-${features.map((feature) => feature.overview).join('\n').trim()}
+${overviews.trim()}
 
-${features.map((feature) => feature.details).join('\n' * 2).trim()}
+${details.trim()}
 $featuresToken
 '''
             .trim(),
@@ -234,15 +204,168 @@ $featuresToken
   readmeFile.writeAsStringSync(readmeContentWithFeatures);
 }
 
+final class _DocumentedCommand {
+  const _DocumentedCommand({
+    required this.command,
+    required this.invocation,
+    required this.depth,
+    required this.children,
+  });
+
+  final CoverdeCommand command;
+  final String invocation;
+  final int depth;
+  final List<_DocumentedCommand> children;
+}
+
+List<_DocumentedCommand> _documentCommands({
+  required Map<String, Command<void>> commands,
+  required String executableName,
+  List<String> ancestors = const [],
+  int depth = 0,
+}) {
+  return [
+    for (final command in _canonicalCommands(commands))
+      _DocumentedCommand(
+        command: command,
+        invocation: [executableName, ...ancestors, command.name].join(' '),
+        depth: depth,
+        children: _documentCommands(
+          commands: command.subcommands,
+          executableName: executableName,
+          ancestors: [...ancestors, command.name],
+          depth: depth + 1,
+        ),
+      ),
+  ];
+}
+
+/// Canonical names only. Alias keys point at the same command instance.
+List<CoverdeCommand> _canonicalCommands(Map<String, Command<void>> commands) {
+  return [
+    for (final MapEntry(:key, :value) in commands.entries)
+      if (value is CoverdeCommand && key == value.name) value,
+  ];
+}
+
+List<_DocumentedCommand> _flatten(List<_DocumentedCommand> nodes) {
+  return [
+    for (final node in nodes) ...[node, ..._flatten(node.children)],
+  ];
+}
+
+String _overview(_DocumentedCommand node) {
+  final indent = '  ' * node.depth;
+  final line =
+      '$indent- [**${node.command.summary}**](#${node.invocation.paramCase})';
+  return [
+    line,
+    for (final child in node.children) _overview(child),
+  ].join('\n');
+}
+
+String _details({
+  required _DocumentedCommand node,
+  required List<File> exampleFiles,
+  required String readmePath,
+  required Uri? docsAssetBaseUri,
+}) {
+  final detailsBuffer = StringBuffer()
+    ..writeln('## `${node.invocation}`')
+    ..writeln()
+    ..writeln(node.command.markdownMultiline);
+  if (node.children.isNotEmpty) {
+    detailsBuffer
+      ..writeln()
+      ..writeln('### Subcommands')
+      ..writeln();
+    for (final child in node.children) {
+      detailsBuffer.writeln(
+        '- [`${child.invocation}`](#${child.invocation.paramCase})',
+      );
+    }
+  }
+  final renderedExampleFiles = _renderedExamples(exampleFiles);
+  if (renderedExampleFiles.isNotEmpty && docsAssetBaseUri != null) {
+    detailsBuffer
+      ..writeln()
+      ..writeln('### Examples')
+      ..writeln();
+    for (final commandExampleFile in renderedExampleFiles) {
+      final exampleExtension = p.extension(commandExampleFile.path);
+      if (exampleExtension == '.png') {
+        final referenceableExamplePath = p.relative(
+          commandExampleFile.path,
+          from: p.dirname(readmePath),
+        );
+        final path = p.url.joinAll([
+          docsAssetBaseUri.path,
+          ...p.split(referenceableExamplePath).map(Uri.encodeComponent),
+        ]);
+        final exampleUri = docsAssetBaseUri.replace(path: path);
+        detailsBuffer.writeln(
+          '![${p.basename(commandExampleFile.path)}]($exampleUri)',
+        );
+      } else if (exampleExtension == '.md') {
+        detailsBuffer.writeln(commandExampleFile.readAsStringSync().trim());
+      }
+    }
+  }
+  return detailsBuffer.toString().trim();
+}
+
+/// Keeps the longest invocation prefix.
+///
+/// `coverde-report` matches `coverde-report-dir` and
+/// `coverde-report-lcov-html-dir`. The longer invocation wins.
+Map<_DocumentedCommand, List<File>> _assignExamples(
+  List<_DocumentedCommand> commands,
+  List<File> exampleFiles,
+) {
+  final assigned = <_DocumentedCommand, List<File>>{
+    for (final command in commands) command: <File>[],
+  };
+  for (final file in exampleFiles) {
+    final extension = p.extension(file.path);
+    if (extension != '.png' && extension != '.md') continue;
+    final name = p.basenameWithoutExtension(file.path);
+    final owner = _ownerFor(name, commands);
+    if (owner == null) continue;
+    assigned[owner]!.add(file);
+  }
+  return assigned;
+}
+
+_DocumentedCommand? _ownerFor(
+  String basename,
+  List<_DocumentedCommand> commands,
+) {
+  _DocumentedCommand? best;
+  var bestLength = -1;
+  for (final command in commands) {
+    final key = command.invocation.paramCase;
+    final matches = basename == key || basename.startsWith('$key-');
+    if (matches && key.length > bestLength) {
+      best = command;
+      bestLength = key.length;
+    }
+  }
+  return best;
+}
+
+List<File> _renderedExamples(List<File> files) {
+  final sorted = files.sortedBy((file) => file.path);
+  final hasMarkdown = sorted.any((file) => p.extension(file.path) == '.md');
+  if (!hasMarkdown) return sorted;
+  return [
+    for (final file in sorted)
+      if (p.extension(file.path) == '.md') file,
+  ];
+}
+
 extension on CoverdeCommand {
   String get markdownMultiline {
-    final buf = StringBuffer();
-    if (descriptionHeader != null) {
-      buf
-        ..writeln()
-        ..writeln(descriptionHeader);
-    }
-    buf.writeln(sanitizedDescription.asMarkdownMultiline);
+    final buf = StringBuffer()..writeln(description.asMarkdownMultiline);
     if (descriptionFooter != null) {
       buf
         ..writeln()
@@ -266,11 +389,6 @@ extension on CoverdeCommand {
       buf
         ..writeln()
         ..writeln(paramsAsMarkdownMultiline);
-    }
-    if (argumentsFooter != null) {
-      buf
-        ..writeln()
-        ..writeln(argumentsFooter);
     }
     return buf.toString().trim();
   }
@@ -409,41 +527,6 @@ extension on String {
 }
 
 extension on CoverdeCommand {
-  String get sanitizedSummary {
-    return switch (this) {
-      FilterCommand() => () {
-          final withoutDeprecationTag =
-              summary.replaceAll(RegExp(r'\[DEPRECATED\] '), '');
-          final firstSentence = withoutDeprecationTag.split('.').first;
-          return '$firstSentence.';
-        }(),
-      _ => summary,
-    };
-  }
-
-  String get sanitizedDescription {
-    return switch (this) {
-      FilterCommand() => () {
-          final description = this.description;
-          return [
-            sanitizedSummary,
-            ...LineSplitter.split(description).skip(1),
-          ].join('\n').trim();
-        }(),
-      _ => description,
-    };
-  }
-
-  String? get descriptionHeader {
-    return switch (this) {
-      FilterCommand() => '''
-> [!CAUTION]
-> The `filter` command will be removed in the next major update. Use [`coverde transform`](#coverde-transform) instead.
-''',
-      _ => null,
-    };
-  }
-
   String? get descriptionFooter {
     return switch (this) {
       OptimizeTestsCommand() => '''
@@ -453,36 +536,6 @@ extension on CoverdeCommand {
 > The `optimize-tests` command gathers all your Dart test files into a single "optimized" test entry point. This can lead to much faster test execution, especially in CI/CD pipelines or large test suites. By reducing the Dart VM spawn overhead and centralizing test discovery, it enables more efficient use of resources.
 >
 > For more information, see the [flutter/flutter#90225](https://github.com/flutter/flutter/issues/90225).
-'''
-          .trim(),
-      _ => null,
-    };
-  }
-
-  String? get argumentsFooter {
-    return switch (this) {
-      FilterCommand() => r'''
-### Migration to `transform`
-
-Use `coverde transform` with equivalent options:
-
-| Filter option                   | Transform equivalent                                                                |
-| ------------------------------- | ----------------------------------------------------------------------------------- |
-| `--filters pattern1,pattern2`   | `--transformations skip-by-regex=pattern1 --transformations skip-by-regex=pattern2` |
-| `--base-directory B`            | `--transformations relative=B`                                                      |
-| `--input`, `--output`, `--mode` | Same options                                                                        |
-
-Example:
-
-```sh
-# Before (filter)
-coverde filter --input coverage/lcov.info --output coverage/filtered.lcov.info \
-  --filters '\.g\.dart$' --base-directory /project --mode w
-
-# After (transform)
-coverde transform --input coverage/lcov.info --output coverage/filtered.lcov.info \
-  --transformations skip-by-regex='\.g\.dart$' --transformations relative=/project --mode w
-```
 '''
           .trim(),
       _ => null,

@@ -27,7 +27,8 @@ sealed class CoverdeReportInvalidInputFailure extends CoverdeReportFailure {
   final String usageMessage;
 
   @override
-  String get readableMessage => '''
+  String get readableMessage =>
+      '''
 $invalidInputDescription
 
 $usageMessage
@@ -162,14 +163,8 @@ final class CoverdeReportTraceFileReadFailure
 
 /// An operation on a file.
 enum CoverdeReportFileOperation {
-  /// The operation to create a file.
-  create('create'),
-
   /// The operation to read a file.
-  read('read'),
-
-  /// The operation to write to a file.
-  write('write');
+  read('read');
 
   const CoverdeReportFileOperation(this.name);
 
@@ -192,7 +187,7 @@ sealed class CoverdeReportFileOperationFailure extends CoverdeReportFailure {
   /// The file path where the operation failed.
   final String filePath;
 
-  /// The operation that failed (e.g., 'write', 'create').
+  /// The operation that failed.
   final CoverdeReportFileOperation operation;
 
   /// The underlying error message.
@@ -202,55 +197,6 @@ sealed class CoverdeReportFileOperationFailure extends CoverdeReportFailure {
   String get readableMessage =>
       'Failed to ${operation.name} file at `$filePath`.\n'
       '$errorMessage';
-}
-
-/// {@template coverde_cli.report_file_write_failure}
-/// A [ReportCommand] failure that indicates that a file write operation failed.
-/// {@endtemplate}
-final class CoverdeReportFileWriteFailure
-    extends CoverdeReportFileOperationFailure {
-  /// {@macro coverde_cli.report_file_write_failure}
-  const CoverdeReportFileWriteFailure({
-    required super.filePath,
-    required super.errorMessage,
-  }) : super(operation: CoverdeReportFileOperation.write);
-
-  /// Create a [CoverdeReportFileWriteFailure] from a [FileSystemException].
-  CoverdeReportFileWriteFailure.fromFileSystemException({
-    required super.filePath,
-    required FileSystemException exception,
-  }) : super(
-         operation: CoverdeReportFileOperation.write,
-         errorMessage: [
-           exception.message,
-           if (exception.osError case final osError?) osError.message,
-         ].join('\n'),
-       );
-}
-
-/// {@template coverde_cli.report_file_create_failure}
-/// A [ReportCommand] failure that indicates that a file creation operation
-/// failed.
-/// {@endtemplate}
-final class CoverdeReportFileCreateFailure
-    extends CoverdeReportFileOperationFailure {
-  /// {@macro coverde_cli.report_file_create_failure}
-  const CoverdeReportFileCreateFailure({
-    required super.filePath,
-    required super.errorMessage,
-  }) : super(operation: CoverdeReportFileOperation.create);
-
-  /// Create a [CoverdeReportFileCreateFailure] from a [FileSystemException].
-  CoverdeReportFileCreateFailure.fromFileSystemException({
-    required super.filePath,
-    required FileSystemException exception,
-  }) : super(
-         operation: CoverdeReportFileOperation.create,
-         errorMessage: [
-           exception.message,
-           if (exception.osError case final osError?) osError.message,
-         ].join('\n'),
-       );
 }
 
 /// {@template coverde_cli.report_file_read_failure}
@@ -275,4 +221,87 @@ final class CoverdeReportFileReadFailure
            if (exception.osError case final osError?) osError.message,
          ].join('\n'),
        );
+}
+
+/// {@template coverde_cli.report_missing_report_name_failure}
+/// A [ReportCommand] failure that indicates that `report custom` has no name.
+/// {@endtemplate}
+final class CoverdeReportMissingReportNameFailure
+    extends CoverdeReportInvalidInputFailure {
+  /// {@macro coverde_cli.report_missing_report_name_failure}
+  const CoverdeReportMissingReportNameFailure({required super.usageMessage})
+    : super(invalidInputDescription: 'Missing report name.');
+}
+
+/// {@template coverde_cli.report_unexpected_argument_failure}
+/// A [ReportCommand] failure that indicates an extra positional argument.
+/// {@endtemplate}
+final class CoverdeReportUnexpectedArgumentFailure
+    extends CoverdeReportInvalidInputFailure {
+  /// {@macro coverde_cli.report_unexpected_argument_failure}
+  const CoverdeReportUnexpectedArgumentFailure({
+    required this.argument,
+    required super.usageMessage,
+  }) : super(invalidInputDescription: 'Unexpected argument `$argument`.');
+
+  /// The argument that was not accepted.
+  final String argument;
+}
+
+/// {@template coverde_cli.report_config_file_not_found_failure}
+/// A [ReportCommand] failure that indicates that the config path is not a file.
+/// {@endtemplate}
+final class CoverdeReportConfigFileNotFoundFailure
+    extends CoverdeReportFailure {
+  /// {@macro coverde_cli.report_config_file_not_found_failure}
+  const CoverdeReportConfigFileNotFoundFailure({required this.configPath});
+
+  /// The path that was not a file.
+  final String configPath;
+
+  @override
+  String get readableMessage => 'Config file at `$configPath` is not a file.';
+}
+
+/// {@template coverde_cli.report_config_file_read_failure}
+/// A [ReportCommand] failure that indicates that the config file could not be
+/// read.
+/// {@endtemplate}
+final class CoverdeReportConfigFileReadFailure extends CoverdeReportFailure {
+  /// Create a [CoverdeReportConfigFileReadFailure] from a file error.
+  CoverdeReportConfigFileReadFailure.fromFileSystemException({
+    required this.configPath,
+    required FileSystemException exception,
+  }) : errorMessage = [
+         exception.message,
+         if (exception.osError case final osError?) osError.message,
+       ].join('\n');
+
+  /// The path to the config file.
+  final String configPath;
+
+  /// The underlying error message.
+  final String errorMessage;
+
+  @override
+  String get readableMessage =>
+      'Failed to read config file at `$configPath`.\n$errorMessage';
+}
+
+/// {@template coverde_cli.report_unresolved_coverage_path_failure}
+/// A [ReportCommand] failure that indicates a coverage path cannot be read on
+/// this operating system.
+/// {@endtemplate}
+final class CoverdeReportUnresolvedCoveragePathFailure
+    extends CoverdeReportFailure {
+  /// {@macro coverde_cli.report_unresolved_coverage_path_failure}
+  const CoverdeReportUnresolvedCoveragePathFailure({required this.sourcePath});
+
+  /// The coverage path that cannot be resolved.
+  final String sourcePath;
+
+  @override
+  String get readableMessage =>
+      'Coverage path `$sourcePath` cannot be resolved '
+      'on this operating system.';
 }

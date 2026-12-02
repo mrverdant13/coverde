@@ -28,7 +28,8 @@ sealed class CoverdeCheckInvalidInputFailure extends CoverdeCheckFailure {
   final String usageMessage;
 
   @override
-  String get readableMessage => '''
+  String get readableMessage =>
+      '''
 $invalidInputDescription
 
 $usageMessage
@@ -102,15 +103,28 @@ final class CoverdeCheckUnknownCoverageThresholdFailure
 
   @override
   String get readableMessage {
-    final available =
-        availableThresholds.isEmpty
-            ? 'none'
-            : availableThresholds.map((name) => '`$name`').join(', ');
+    final available = availableThresholds.isEmpty
+        ? 'none'
+        : availableThresholds.map((name) => '`$name`').join(', ');
     return '''
 Unknown coverage threshold `$thresholdName` in `$configPath`.
 Available thresholds: $available.
 ''';
   }
+}
+
+/// {@template coverde_cli.check_config_file_not_found_failure}
+/// A [CheckCommand] failure that indicates that the config file does not exist.
+/// {@endtemplate}
+final class CoverdeCheckConfigFileNotFoundFailure extends CoverdeCheckFailure {
+  /// {@macro coverde_cli.check_config_file_not_found_failure}
+  const CoverdeCheckConfigFileNotFoundFailure({required this.configPath});
+
+  /// The path to the config file.
+  final String configPath;
+
+  @override
+  String get readableMessage => 'Config file at `$configPath` was not found.';
 }
 
 /// {@template coverde_cli.check_config_file_read_failure}
@@ -269,6 +283,21 @@ final class CoverdeCheckTraceFileReadFailure
       'Failed to read trace file at `$traceFilePath`.\n$errorMessage';
 }
 
+/// {@template coverde_cli.check_no_line_coverage_failure}
+/// A [CheckCommand] failure that indicates that the trace has no line coverage.
+/// {@endtemplate}
+final class CoverdeCheckNoLineCoverageFailure extends CoverdeCheckFailure {
+  /// {@macro coverde_cli.check_no_line_coverage_failure}
+  const CoverdeCheckNoLineCoverageFailure({required this.traceFilePath});
+
+  /// The trace that has function data and no instrumented lines.
+  final String traceFilePath;
+
+  @override
+  String get readableMessage =>
+      'Trace file at `$traceFilePath` has no line coverage to check.';
+}
+
 /// {@template coverde_cli.check_coverage_below_minimum_failure}
 /// A [CheckCommand] failure that indicates that the coverage value is below the
 /// minimum coverage threshold.
@@ -278,22 +307,25 @@ final class CoverdeCheckCoverageBelowMinimumFailure
   /// {@macro coverde_cli.check_coverage_below_minimum_failure}
   const CoverdeCheckCoverageBelowMinimumFailure({
     required this.minimumCoverage,
-    required this.traceFile,
+    required this.document,
   });
 
   /// The minimum coverage threshold.
   final double minimumCoverage;
 
   /// The actual coverage value.
-  double get actualCoverage => traceFile.coverage;
+  ///
+  /// A document that reaches this failure has line data, so the rate is set.
+  double get actualCoverage => document.lineRate!;
 
-  /// The trace file.
-  final TraceFile traceFile;
+  /// The parsed trace.
+  final CoverageDocument document;
 
   @override
-  String get readableMessage => '''
+  String get readableMessage =>
+      '''
 The minimum coverage value has not been reached.
 Expected min coverage: ${minimumCoverage.toStringAsFixed(2)} %.
-Actual coverage: ${traceFile.coverageString} %.
+Actual coverage: ${document.lineRate!.toStringAsFixed(2)} %.
 ''';
 }

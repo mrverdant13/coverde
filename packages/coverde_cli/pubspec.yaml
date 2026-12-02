@@ -1,5 +1,5 @@
 name: coverde
-description: A CLI for optimizing test execution and manipulating coverage trace files. Optimize tests, validate coverage, filter trace files, and generate HTML reports.
+description: A CLI for optimizing test execution and manipulating coverage trace files. Optimize tests, validate coverage, transform trace files, and generate HTML reports.
 version: 0.4.1
 homepage: https://github.com/mrverdant13/coverde
 repository: https://github.com/mrverdant13/coverde/tree/main/packages/coverde_cli
@@ -11,15 +11,15 @@ topics:
   - lcov
 screenshots:
   - description: Coverage report example (directory)
-    path: doc/examples/browser/coverde-report-dir.png
+    path: doc/examples/browser/coverde-report-lcov-html-dir.png
   - description: Coverage report example (file)
-    path: doc/examples/browser/coverde-report-file.png
+    path: doc/examples/browser/coverde-report-lcov-html-file.png
   - description: Coverage check example
     path: doc/examples/terminal/coverde-check-50.png
-  - description: Coverage value example
-    path: doc/examples/terminal/coverde-value-file-coverage-log-level-line-numbers.png
+  - description: Coverage console example
+    path: doc/examples/terminal/coverde-report-console-file-coverage-log-level-line-numbers.png
 environment:
-  sdk: ">=3.7.0 <4.0.0"
+  sdk: ">=3.10.0 <4.0.0"
 
 dependencies:
   analyzer: ">=8.0.0 <15.0.0"
@@ -31,6 +31,7 @@ dependencies:
   html: ^0.15.6
   http: ^1.6.0
   io: ^1.0.5
+  liquify: ^1.6.1
   mason_logger: ^0.3.5
   meta: ^1.18.2
   path: ^1.9.1
