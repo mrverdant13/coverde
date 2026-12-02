@@ -43,6 +43,18 @@ jobs:
           ^packages/coverde_cli/lib/src/features/console/
           ^packages/coverde_cli/lib/src/features/check/
           ^packages/coverde_cli/lib/src/features/reporting/
+          ^packages/coverde_cli/lib/src/entities/coverage_branch\.dart$
+          ^packages/coverde_cli/lib/src/entities/coverage_directory\.dart$
+          ^packages/coverde_cli/lib/src/entities/coverage_document\.dart$
+          ^packages/coverde_cli/lib/src/entities/coverage_file\.dart$
+          ^packages/coverde_cli/lib/src/entities/coverage_function\.dart$
+          ^packages/coverde_cli/lib/src/entities/coverage_line\.dart$
+          ^packages/coverde_cli/lib/src/entities/coverage_trace_entry\.dart$
+          ^packages/coverde_cli/lib/src/utils/parse_coverage_trace\.dart$
+          ^packages/coverde_cli/lib/src/utils/coverage\.dart$
+          ^packages/coverde_cli/lib/src/utils/coverage_tree\.dart$
+          ^packages/coverde_cli/lib/src/utils/report_paths\.dart$
+          ^packages/coverde_cli/lib/src/utils/path\.dart$
           EOF
             if grep -E -q -f "$RUNNER_TEMP/image-paths.txt" "$RUNNER_TEMP/changed.txt"; then
               needed=true
@@ -69,6 +81,32 @@ jobs:
       - name: Generate example images
         if: steps.images.outputs.needed == 'true'
         run: ripple run docs.examples
+      - name: Restore pending example images
+        if: steps.images.outputs.needed != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          open_count="$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --base main \
+            --head docs/update-cli-readme \
+            --state open \
+            --json number \
+            --jq 'length')"
+          if [ "$open_count" = "0" ]; then
+            echo "No open docs PR. Leaving committed example images in place."
+            exit 0
+          fi
+          git fetch origin docs/update-cli-readme
+          git checkout origin/docs/update-cli-readme -- \
+            packages/coverde_cli/doc/examples/browser \
+            packages/coverde_cli/doc/examples/terminal \
+            packages/coverde_cli/doc/examples/markdown/coverde-check.md \
+            packages/coverde_cli/doc/examples/markdown/coverde-report-console.md \
+            packages/coverde_cli/doc/examples/markdown/coverde-report-lcov-html.md
+          echo "Restored generated example assets from the open docs PR."
       - name: Resolve CLI README file
         run: ripple run docs.cli
       - name: Create PR
@@ -88,6 +126,7 @@ jobs:
           body: |
             Update the CLI README.
             Regenerated example images are included when their inputs changed.
+            An open docs pull request keeps those images when a later run does not regenerate them.
           delete-branch: true
           author: Coverde Bot <coverde.bot@users.noreply.github.com>
           committer: Coverde Bot <coverde.bot@users.noreply.github.com>
