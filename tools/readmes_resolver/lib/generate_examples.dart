@@ -2,16 +2,21 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
+import 'package:readmes_resolver/chrome_screenshot.dart';
 import 'package:readmes_resolver/example_manifest.dart';
 import 'package:readmes_resolver/render_example.dart';
 import 'package:readmes_resolver/terminal_card.dart';
 
 /// Photographs an HTML file into [png].
+///
+/// [terminalCard] crops to the terminal window and keeps the page behind it
+/// transparent. A report page is cropped to its last visible element.
 typedef Screenshot = Future<void> Function({
   required File html,
   required File png,
   required int width,
   required int height,
+  bool terminalCard,
 });
 
 /// Renders every manifest scenario and writes PNGs plus markdown wrappers.
@@ -44,7 +49,8 @@ Future<void> generateExamples({
         html: html,
         png: png,
         width: 960,
-        height: _height(rendered),
+        height: _viewportHeight,
+        terminalCard: rendered is TerminalRenderedExample,
       );
     }
     _writeMarkdown(manifest, repoRoot);
@@ -71,35 +77,6 @@ Future<void> main(List<String> args) async {
       p.join(repoRoot, 'tools', 'readmes_resolver', 'examples.yaml');
   final manifest = parseExampleManifest(File(manifestPath).readAsStringSync());
   await generateExamples(manifest: manifest, repoRoot: repoRoot);
-}
-
-/// Screenshots [html] with headless Chrome.
-Future<void> chromeScreenshot({
-  required File html,
-  required File png,
-  required int width,
-  required int height,
-}) async {
-  final chrome = _chromeBinary();
-  final result = await Process.run(chrome, [
-    '--headless=new',
-    '--disable-gpu',
-    '--no-sandbox',
-    '--disable-dev-shm-usage',
-    '--hide-scrollbars',
-    '--force-device-scale-factor=1',
-    '--window-size=$width,$height',
-    '--screenshot=${png.path}',
-    html.absolute.uri.toString(),
-  ]);
-  if (result.exitCode != 0 || !png.existsSync()) {
-    throw ProcessException(
-      chrome,
-      ['--screenshot', png.path],
-      '${result.stderr}\n${result.stdout}',
-      result.exitCode,
-    );
-  }
 }
 
 typedef _HtmlReportKey = ({ExampleFixture fixture, String input});
@@ -169,15 +146,6 @@ File _htmlFor(
   }
 }
 
-int _height(RenderedExample rendered) {
-  return switch (rendered) {
-    ReportRenderedExample(:final page) =>
-      page.endsWith('index.html') ? 440 : 760,
-    TerminalRenderedExample(:final ansi) =>
-      (180 + ('\n'.allMatches(ansi).length + 1) * 22).clamp(320, 1400),
-  };
-}
-
 void _writeMarkdown(ExampleManifest manifest, String repoRoot) {
   final groups = <String, List<ExampleScenario>>{};
   for (final scenario in manifest.scenarios) {
@@ -200,6 +168,12 @@ void _writeMarkdown(ExampleManifest manifest, String repoRoot) {
   }
 }
 
+/// Tall viewport used while laying the page out.
+///
+/// The screenshot is cropped to the terminal window or the report content, so
+/// this only has to be taller than the content.
+const _viewportHeight = 4000;
+
 String? _findRepoRoot(String startDirectory) {
   var current = Directory(startDirectory).absolute;
   while (true) {
@@ -209,28 +183,4 @@ String? _findRepoRoot(String startDirectory) {
     if (parent.path == current.path) return null;
     current = parent;
   }
-}
-
-String _chromeBinary() {
-  const candidates = [
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    'google-chrome',
-    'google-chrome-stable',
-    'chromium',
-    'chromium-browser',
-  ];
-  for (final candidate in candidates) {
-    if (candidate.contains('/') && File(candidate).existsSync()) {
-      return candidate;
-    }
-    final found = Process.runSync('which', [candidate]);
-    if (found.exitCode == 0) {
-      final path = '${found.stdout}'.trim();
-      if (path.isNotEmpty) return path;
-    }
-  }
-  throw StateError(
-    'Headless Chrome was not found. Install Google Chrome or Chromium.',
-  );
 }
