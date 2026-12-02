@@ -1,5 +1,6 @@
 # Allowed words for CI files
 codecov
+dejavu
 labeler
 mapfile
 mrverdant13
