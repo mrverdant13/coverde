@@ -24,11 +24,9 @@ class CoverdeCommandRunner extends CommandRunner<void> {
        ) {
     addCommand(OptimizeTestsCommand());
     addCommand(CheckCommand());
-    addCommand(FilterCommand());
     addCommand(TransformCommand());
     addCommand(ReportCommand());
     addCommand(RmCommand());
-    addCommand(ValueCommand());
     argParser.addOption(
       updateCheckOptionName,
       help: 'The update check mode to use.',
@@ -61,6 +59,13 @@ class CoverdeCommandRunner extends CommandRunner<void> {
   @override
   void printUsage() {
     logger.write('$usage\n');
+  }
+
+  @override
+  ArgResults parse(Iterable<String> args) {
+    final list = args.toList();
+    installReportCustomOptions(this, list);
+    return super.parse(list);
   }
 
   @override

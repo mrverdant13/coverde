@@ -151,7 +151,7 @@ scripts:
     exec:
       - "{{dart}} pub get"
       - "{{coverde}} --help"
-      - "{{coverde}} value --input fixtures/lcov.info"
+      - "{{coverde}} report console --input fixtures/lcov.info"
       - "{{dart}} --version"
     filters:
       - group: min-sdk-consumer
@@ -191,6 +191,12 @@ scripts:
   docs.cli:
     description: Resolve CLI README file
     run: "{{dart}} run ${RIPPLE_ROOT_PATH}/tools/readmes_resolver/lib/resolve_root_readme.dart --example-dirs=${RIPPLE_ROOT_PATH}/packages/coverde_cli/doc/examples/browser/ --example-dirs=${RIPPLE_ROOT_PATH}/packages/coverde_cli/doc/examples/terminal/ --example-dirs=${RIPPLE_ROOT_PATH}/packages/coverde_cli/doc/examples/markdown/ --readme=${RIPPLE_ROOT_PATH}/packages/coverde_cli/README.md"
+
+  docs.examples:
+    description: Regenerate CLI README example images
+    run: >-
+      env TZ=UTC {{dart}} run
+      ${RIPPLE_ROOT_PATH}/tools/readmes_resolver/lib/generate_examples.dart
 
   clean:
     description: Deep clean-up

@@ -1,0 +1,89 @@
+# Regenerates CLI example screenshots when an image input changes.
+# Publishes the PNGs and the check, console, and lcov-html wrappers on
+# docs/update-example-images. Merging that pull request starts Resolve READMEs.
+name: Generate example images
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - main
+    paths:
+      - tools/readmes_resolver/examples.yaml
+      - tools/readmes_resolver/lib/sample_project/**
+      - tools/readmes_resolver/lib/terminal_card.dart
+      - tools/readmes_resolver/lib/generate_examples.dart
+      - tools/readmes_resolver/lib/render_example.dart
+      - tools/readmes_resolver/lib/example_manifest.dart
+      - packages/coverde_cli/lib/src/features/lcov_html/**
+      - packages/coverde_cli/lib/src/features/console/**
+      - packages/coverde_cli/lib/src/features/check/**
+      - packages/coverde_cli/lib/src/features/reporting/**
+      - packages/coverde_cli/lib/src/entities/coverage_branch.dart
+      - packages/coverde_cli/lib/src/entities/coverage_directory.dart
+      - packages/coverde_cli/lib/src/entities/coverage_document.dart
+      - packages/coverde_cli/lib/src/entities/coverage_file.dart
+      - packages/coverde_cli/lib/src/entities/coverage_function.dart
+      - packages/coverde_cli/lib/src/entities/coverage_line.dart
+      - packages/coverde_cli/lib/src/entities/coverage_trace_entry.dart
+      - packages/coverde_cli/lib/src/utils/parse_coverage_trace.dart
+      - packages/coverde_cli/lib/src/utils/coverage.dart
+      - packages/coverde_cli/lib/src/utils/coverage_tree.dart
+      - packages/coverde_cli/lib/src/utils/report_paths.dart
+      - packages/coverde_cli/lib/src/utils/path.dart
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  cancel-in-progress: false
+  group: generate-example-images
+
+jobs:
+  generate-example-images:
+    name: Generate example images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install dart
+        uses: dart-lang/setup-dart@v1
+      - name: Install Chrome
+        run: |
+          wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get update
+          sudo apt-get install -y ./google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y fonts-dejavu-core
+      - name: Install ripple
+        uses: ./.github/actions/install-dart-cli
+        with:
+          package: >-
+            ripple_cli@{git: {url: https://github.com/mrverdant13/ripple.git, ref: 27d5a0bc6f78f4ff35651a820b4fbae80cd96670}}
+      - name: Bootstrap packages
+        run: ripple run get --fail-fast
+      - name: Generate example images
+        run: ripple run docs.examples
+      - name: Create PR
+        uses: peter-evans/create-pull-request@v8
+        with:
+          base: main
+          add-paths: |
+            ./packages/coverde_cli/doc/examples/browser/
+            ./packages/coverde_cli/doc/examples/terminal/
+            ./packages/coverde_cli/doc/examples/markdown/coverde-check.md
+            ./packages/coverde_cli/doc/examples/markdown/coverde-report-console.md
+            ./packages/coverde_cli/doc/examples/markdown/coverde-report-lcov-html.md
+          branch: docs/update-example-images
+          commit-message: "docs: update CLI example images"
+          title: "docs: update CLI example images"
+          body: |
+            Update the CLI example images.
+            Merging this pull request starts the README update.
+          delete-branch: true
+          author: Coverde Bot <coverde.bot@users.noreply.github.com>
+          committer: Coverde Bot <coverde.bot@users.noreply.github.com>
+          assignees: mrverdant13
+          reviewers: mrverdant13

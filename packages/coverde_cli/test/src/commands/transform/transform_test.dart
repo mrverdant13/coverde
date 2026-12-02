@@ -73,6 +73,52 @@ Presets can be defined in coverde.yaml under the `transformations` key.''';
     });
 
     group('run', () {
+      test('a file with no line rate misses a coverage comparison', () async {
+        final directory = Directory.systemTemp.createTempSync(
+          'coverde-transform-functions-',
+        );
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final input = File(p.join(directory.path, 'lcov.info'))
+          ..writeAsStringSync('''
+SF:lib/fn.dart
+FN:1,main
+FNDA:1,main
+end_of_record
+SF:lib/lines.dart
+DA:1,1
+end_of_record
+''');
+        final kept = File(p.join(directory.path, 'kept.info'));
+        final skipped = File(p.join(directory.path, 'skipped.info'));
+
+        await cmdRunner.run([
+          'transform',
+          '--${TransformCommand.inputOption}',
+          input.path,
+          '--${TransformCommand.outputOption}',
+          kept.path,
+          '--${TransformCommand.transformationsOption}',
+          'keep-by-coverage=gte|0',
+        ]);
+        await cmdRunner.run([
+          'transform',
+          '--${TransformCommand.inputOption}',
+          input.path,
+          '--${TransformCommand.outputOption}',
+          skipped.path,
+          '--${TransformCommand.transformationsOption}',
+          'skip-by-coverage=gte|0',
+        ]);
+
+        expect(kept.readAsStringSync(), contains('SF:lib/lines.dart'));
+        expect(kept.readAsStringSync(), isNot(contains('SF:lib/fn.dart')));
+        expect(skipped.readAsStringSync(), contains('SF:lib/fn.dart'));
+        expect(
+          skipped.readAsStringSync(),
+          isNot(contains('SF:lib/lines.dart')),
+        );
+      });
+
       test(
         '--${TransformCommand.explainFlag} | prints resolved steps and exits '
         'without modifying files',
@@ -168,7 +214,8 @@ transformations:
         final outputPath = p.join(directory.path, 'out.info');
         const keptPath = 'lib/src/foo.dart';
         const skippedPath = 'test/foo_test.dart';
-        const inputContent = '''
+        const inputContent =
+            '''
 SF:$keptPath
 DA:1,1
 LF:1
@@ -211,7 +258,8 @@ end_of_record
         final outputPath = p.join(directory.path, 'out.info');
         const keptPath = 'lib/foo.dart';
         const skippedPath = 'test/bar_test.dart';
-        const inputContent = '''
+        const inputContent =
+            '''
 SF:$keptPath
 DA:1,1
 LF:1
@@ -254,7 +302,8 @@ end_of_record
         final outputPath = p.join(directory.path, 'out.info');
         const keptPath = 'lib/foo.dart';
         const skippedPath = 'bin/bar.dart';
-        const inputContent = '''
+        const inputContent =
+            '''
 SF:$keptPath
 DA:1,1
 LF:1
@@ -287,6 +336,36 @@ end_of_record
 
       test('--${TransformCommand.inputOption}=<file> '
           '--${TransformCommand.outputOption}=<file> '
+          '--${TransformCommand.transformationsOption}=keep-by-glob=<glob> '
+          '| matches a backslash coverage path', () async {
+        final directory = Directory.systemTemp.createTempSync(
+          'coverde-transform-test-',
+        );
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final inputPath = p.join(directory.path, 'in.info');
+        final outputPath = p.join(directory.path, 'out.info');
+        File(inputPath).writeAsStringSync(
+          'SF:lib\\app.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n'
+          'SF:bin\\bar.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n',
+        );
+
+        await cmdRunner.run([
+          'transform',
+          '--${TransformCommand.inputOption}',
+          inputPath,
+          '--${TransformCommand.outputOption}',
+          outputPath,
+          '--${TransformCommand.transformationsOption}',
+          'keep-by-glob=lib/*.dart',
+        ]);
+
+        final outContent = File(outputPath).readAsStringSync();
+        expect(outContent, contains(r'SF:lib\app.dart'));
+        expect(outContent, isNot(contains(r'SF:bin\bar.dart')));
+      });
+
+      test('--${TransformCommand.inputOption}=<file> '
+          '--${TransformCommand.outputOption}=<file> '
           '--${TransformCommand.transformationsOption}=skip-by-glob=<glob> '
           '| skips files matching glob', () async {
         final directory = Directory.systemTemp.createTempSync(
@@ -297,7 +376,8 @@ end_of_record
         final outputPath = p.join(directory.path, 'out.info');
         const keptPath = 'lib/foo.dart';
         const skippedPath = 'lib/foo.g.dart';
-        const inputContent = '''
+        const inputContent =
+            '''
 SF:$keptPath
 DA:1,1
 LF:1
@@ -342,7 +422,8 @@ end_of_record
         final outputPath = p.join(directory.path, 'out.info');
         const keptPath = 'lib/foo.dart';
         const skippedPath = 'lib/bar.dart';
-        const inputContent = '''
+        const inputContent =
+            '''
 SF:$keptPath
 DA:1,1
 DA:2,2
@@ -389,7 +470,8 @@ end_of_record
         final outputPath = p.join(directory.path, 'out.info');
         const keptPath = 'lib/foo.dart';
         const skippedPath = 'lib/bar.dart';
-        const inputContent = '''
+        const inputContent =
+            '''
 SF:$keptPath
 DA:1,1
 DA:2,2
@@ -433,7 +515,8 @@ end_of_record
         final inputPath = p.join(directory.path, 'in.info');
         final outputPath = p.join(directory.path, 'out.info');
         final absolutePath = p.joinAll([directory.path, 'lib', 'foo.dart']);
-        final inputContent = '''
+        final inputContent =
+            '''
 SF:$absolutePath
 DA:1,1
 LF:1
@@ -459,6 +542,71 @@ end_of_record
         expect(outContent, contains('foo.dart'));
         expect(outContent, isNot(contains(directory.path)));
       });
+
+      test('--${TransformCommand.transformationsOption}=keep-by-regex '
+          '| writes a source path with its own root', () async {
+        final directory = Directory.systemTemp.createTempSync(
+          'coverde-transform-test-',
+        );
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final inputPath = p.join(directory.path, 'in.info');
+        final outputPath = p.join(directory.path, 'out.info');
+        File(inputPath).writeAsStringSync(
+          'SF:lib\\app.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n',
+        );
+
+        await cmdRunner.run([
+          'transform',
+          '--${TransformCommand.inputOption}',
+          inputPath,
+          '--${TransformCommand.outputOption}',
+          outputPath,
+          '--${TransformCommand.transformationsOption}',
+          'keep-by-regex=app',
+        ]);
+
+        expect(
+          File(outputPath).readAsStringSync(),
+          contains(r'SF:lib\app.dart'),
+        );
+      });
+
+      test(
+        '--${TransformCommand.transformationsOption}=relative=<base-path> '
+        '| fails when the coverage path cannot be resolved on this host',
+        () async {
+          final directory = Directory.systemTemp.createTempSync(
+            'coverde-transform-test-',
+          );
+          addTearDown(() => directory.deleteSync(recursive: true));
+          final inputPath = p.join(directory.path, 'in.info');
+          final sourcePath = Platform.isWindows ? '/abs/a.dart' : 'C:/a.dart';
+          File(inputPath).writeAsStringSync(
+            'SF:$sourcePath\nDA:1,1\nLF:1\nLH:1\nend_of_record\n',
+          );
+
+          final action = cmdRunner.run([
+            'transform',
+            '--${TransformCommand.inputOption}',
+            inputPath,
+            '--${TransformCommand.outputOption}',
+            p.join(directory.path, 'out.info'),
+            '--${TransformCommand.transformationsOption}',
+            'relative=${directory.path}',
+          ]);
+
+          expect(
+            action,
+            throwsA(
+              isA<CoverdeTransformUnresolvedCoveragePathFailure>().having(
+                (failure) => failure.readableMessage,
+                'readableMessage',
+                contains('cannot be resolved on this operating system'),
+              ),
+            ),
+          );
+        },
+      );
 
       test('--${TransformCommand.modeOption}=w '
           '| overrides output file content', () async {
@@ -585,12 +733,11 @@ end_of_record
         );
         addTearDown(() => directory.deleteSync(recursive: true));
         final inputPath = p.join(directory.path, 'in.info');
-        final inputFile =
-            File(inputPath)
-              ..createSync()
-              ..writeAsStringSync(
-                'SF:lib/foo.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record',
-              );
+        final inputFile = File(inputPath)
+          ..createSync()
+          ..writeAsStringSync(
+            'SF:lib/foo.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record',
+          );
         final configPath = p.join(directory.path, 'coverde.yaml');
         File(configPath).createSync();
 
@@ -619,12 +766,8 @@ end_of_record
                 p.normalize(filePath) == p.normalize(configPath)) {
               return _TransformTestFile(
                 path: filePath,
-                readAsStringSync:
-                    () =>
-                        throw FileSystemException(
-                          'Cannot read config',
-                          filePath,
-                        ),
+                readAsStringSync: () =>
+                    throw FileSystemException('Cannot read config', filePath),
               );
             }
             if (p.normalize(filePath) == p.normalize(inputPath)) {
@@ -987,12 +1130,10 @@ transformations:
             if (p.normalize(filePath) == p.normalize(configPath)) {
               return _TransformTestFile(
                 path: filePath,
-                readAsStringSync:
-                    () =>
-                        throw FileSystemException(
-                          'Cannot read external config',
-                          filePath,
-                        ),
+                readAsStringSync: () => throw FileSystemException(
+                  'Cannot read external config',
+                  filePath,
+                ),
               );
             }
             throw UnsupportedError(
@@ -1207,12 +1348,10 @@ transformations:
             if (p.normalize(filePath) == p.normalize(configPath)) {
               return _TransformTestFile(
                 path: filePath,
-                resolveSymbolicLinksSync:
-                    () =>
-                        throw FileSystemException(
-                          'Cannot resolve external config',
-                          filePath,
-                        ),
+                resolveSymbolicLinksSync: () => throw FileSystemException(
+                  'Cannot resolve external config',
+                  filePath,
+                ),
               );
             }
             throw UnsupportedError(
@@ -1299,12 +1438,11 @@ transformations:
         );
         addTearDown(() => directory.deleteSync(recursive: true));
         final inputPath = p.join(directory.path, 'in.info');
-        final inputFile =
-            File(inputPath)
-              ..createSync()
-              ..writeAsStringSync(
-                'SF:lib/foo.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record',
-              );
+        final inputFile = File(inputPath)
+          ..createSync()
+          ..writeAsStringSync(
+            'SF:lib/foo.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record',
+          );
         final outputPath = p.join(directory.path, 'out.info');
 
         await IOOverrides.runZoned(
@@ -1334,13 +1472,12 @@ transformations:
             if (p.basename(filePath) == 'out.info') {
               return _TransformTestFile(
                 path: filePath,
-                open:
-                    () => Future<RandomAccessFile>.error(
-                      FileSystemException('Fake file write error', filePath),
-                    ),
+                open: () => Future<RandomAccessFile>.error(
+                  FileSystemException('Fake file write error', filePath),
+                ),
               );
             }
-            // Path from SF: line in trace is used to build CovFile; not opened.
+            // The SF path is the source path. This test does not open it.
             if (filePath.contains('foo.dart')) {
               return _TransformTestFile(path: filePath);
             }
@@ -1389,10 +1526,9 @@ transformations:
             if (p.basename(path) == 'in.info') {
               return _TransformTestFile(
                 path: path,
-                openRead:
-                    ([start, end]) => Stream<List<int>>.error(
-                      FileSystemException('Fake file read error', path),
-                    ),
+                openRead: ([start, end]) => Stream<List<int>>.error(
+                  FileSystemException('Fake file read error', path),
+                ),
               );
             }
             if (p.basename(path) == 'out.info') return outputFile;

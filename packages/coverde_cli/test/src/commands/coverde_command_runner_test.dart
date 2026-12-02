@@ -32,11 +32,9 @@ void main() {
         containsAll([
           isA<OptimizeTestsCommand>(),
           isA<CheckCommand>(),
-          isA<FilterCommand>(),
           isA<TransformCommand>(),
           isA<ReportCommand>(),
           isA<RmCommand>(),
-          isA<ValueCommand>(),
         ]),
       );
     });

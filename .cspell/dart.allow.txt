@@ -1,12 +1,25 @@
 # Allowed words for Dart files
 ansi
+brda
+brf
+brh
 canonicalize
+Consolas
 csslib
+efghijk
+endcapture
+endfor
 endtemplate
+fnda
+fnf
+fnh
+forloop
 linkifies
+Menlo
 mocktail
 pana
 posix
+toolong
 toplevel
 unparseable
 writeln

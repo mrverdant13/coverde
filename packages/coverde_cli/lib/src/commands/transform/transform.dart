@@ -1,15 +1,20 @@
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/entities/entities.dart';
+import 'package:coverde/src/features/comparison/models/numeric_comparison.dart';
 import 'package:coverde/src/features/coverde_config/coverde_config.dart';
 import 'package:coverde/src/features/transformations/transformations.dart';
+import 'package:coverde/src/utils/path.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:universal_io/io.dart';
 
 export 'failures.dart';
 
-typedef _ExternalPresetVisit =
-    ({String canonicalPath, String presetName, String label});
+typedef _ExternalPresetVisit = ({
+  String canonicalPath,
+  String presetName,
+  String label,
+});
 
 /// {@template transform_cmd}
 /// A command to transform coverage info files.
@@ -131,7 +136,8 @@ Override the $_outputHelpValue content, if any, with the transformed content.'''
   static const _configFileName = 'coverde.yaml';
 
   @override
-  String get description => '''
+  String get description =>
+      '''
 Transform a coverage trace file.
 
 Apply a sequence of transformations to the coverage data.
@@ -212,9 +218,9 @@ Presets can be defined in $_configFileName under the `transformations` key.
     final origin = File(originPath);
     final destination = File(destinationPath);
 
-    final TraceFile traceFile;
+    final CoverageDocument document;
     try {
-      traceFile = await TraceFile.parseStreaming(origin);
+      document = await CoverageDocument.parseStreaming(origin);
     } on FileSystemException catch (exception) {
       throw CoverdeTransformFileReadFailure.fromFileSystemException(
         filePath: originPath,
@@ -222,7 +228,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
       );
     }
 
-    final acceptedRawData = _applyTransformations(traceFile, steps);
+    final acceptedRawData = _applyTransformations(document, steps);
 
     try {
       destination.parent.createSync(recursive: true);
@@ -270,10 +276,9 @@ Presets can be defined in $_configFileName under the `transformations` key.
     var i = 1;
     final stepsWithPresetChains = steps.getStepsWithPresetChains();
     for (final (:presets, :transformation) in stepsWithPresetChains) {
-      final suffix =
-          presets.isEmpty
-              ? ''
-              : '   (from preset ${presets.join(presetChainSeparator)})';
+      final suffix = presets.isEmpty
+          ? ''
+          : '   (from preset ${presets.join(presetChainSeparator)})';
       logger.info('$i. ${transformation.describe}$suffix');
       i++;
     }
@@ -304,13 +309,13 @@ Presets can be defined in $_configFileName under the `transformations` key.
   }
 
   List<String> _applyTransformations(
-    TraceFile traceFile,
+    CoverageDocument document,
     List<Transformation> steps,
   ) {
-    var entries =
-        traceFile.sourceFilesCovData
-            .map((f) => (path: f.source.path, raw: f.raw, coverage: f.coverage))
-            .toList();
+    var entries = [
+      for (final file in document.files)
+        (path: file.path, file: file, coverage: file.lineRate),
+    ];
 
     final flatSteps = steps.flattenedSteps;
     for (final step in flatSteps) {
@@ -320,44 +325,47 @@ Presets can be defined in $_configFileName under the `transformations` key.
         case SkipByRegexTransformation(:final regex):
           entries = entries.where((e) => !regex.hasMatch(e.path)).toList();
         case KeepByGlobTransformation(:final glob):
-          entries =
-              entries
-                  .where((e) => glob.matches(_normalizePath(e.path)))
-                  .toList();
+          entries = entries
+              .where((e) => glob.matches(_normalizePath(e.path)))
+              .toList();
         case SkipByGlobTransformation(:final glob):
-          entries =
-              entries
-                  .where((e) => !glob.matches(_normalizePath(e.path)))
-                  .toList();
+          entries = entries
+              .where((e) => !glob.matches(_normalizePath(e.path)))
+              .toList();
         case KeepByCoverageTransformation(:final comparison):
-          entries =
-              entries.where((e) => comparison.matches(e.coverage)).toList();
+          entries = entries
+              .where((e) => _matchesCoverage(e.coverage, comparison))
+              .toList();
         case SkipByCoverageTransformation(:final comparison):
-          entries =
-              entries.where((e) => !comparison.matches(e.coverage)).toList();
+          entries = entries
+              .where((e) => !_matchesCoverage(e.coverage, comparison))
+              .toList();
         case RelativeTransformation(basePath: final bp):
-          entries =
-              entries.map((e) {
-                final newPath = p.relative(e.path, from: bp);
-                final newRaw = e.raw.replaceFirst(
-                  RegExp(
-                    '^${RegExp.escape(CovFile.sourceFileTag)}(.*)\$',
-                    multiLine: true,
-                  ),
-                  '${CovFile.sourceFileTag}$newPath',
-                );
-                return (path: newPath, raw: newRaw, coverage: e.coverage);
-              }).toList();
+          entries = entries.map((e) {
+            if (!hostCanResolveCoveragePath(
+              e.path,
+              windowsHost: Platform.isWindows,
+            )) {
+              throw CoverdeTransformUnresolvedCoveragePathFailure(
+                sourcePath: e.path,
+              );
+            }
+            final newPath = p.relative(e.path, from: bp);
+            return (path: newPath, file: e.file, coverage: e.coverage);
+          }).toList();
       }
     }
 
-    return entries.map((e) => e.raw).toList();
+    return [
+      for (final entry in entries)
+        entry.file.renderTrace(sourcePath: entry.path),
+    ];
   }
 
   /// Normalize path for glob matching (use posix separators).
-  String _normalizePath(String pth) {
-    return p.posix.joinAll(p.split(pth));
-  }
+  ///
+  /// `\` is a separator in a coverage path on every host.
+  String _normalizePath(String pth) => coveragePathSlashForm(pth);
 
   List<Transformation> _resolveExternalPresets(List<Transformation> steps) {
     return [
@@ -482,4 +490,10 @@ Presets can be defined in $_configFileName under the `transformations` key.
       steps: resolvedSteps,
     );
   }
+}
+
+/// A missing line rate matches no numeric comparison.
+bool _matchesCoverage(double? coverage, NumericComparison<double> comparison) {
+  if (coverage == null) return false;
+  return comparison.matches(coverage);
 }

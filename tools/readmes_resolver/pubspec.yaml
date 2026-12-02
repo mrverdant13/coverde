@@ -10,8 +10,11 @@ dependencies:
   collection: ^1.19.1
   coverde:
     path: ../../packages/coverde_cli/
+  io: ^1.0.5
   path: ^1.9.1
   recase: ^4.1.0
+  yaml: ^3.1.3
 
 dev_dependencies:
+  test: ^1.25.0
   very_good_analysis: ^11.0.0
