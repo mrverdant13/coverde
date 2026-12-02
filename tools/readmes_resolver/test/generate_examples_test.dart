@@ -37,20 +37,68 @@ void main() {
         'packages/coverde_cli/doc/examples/terminal/coverde-report-console-file-coverage-log-level-line-numbers.png',
       },
     );
-    expect(
-      manifest.scenarios.map((scenario) => scenario.kind).toSet(),
-      {ExampleKind.console, ExampleKind.check, ExampleKind.lcovHtml},
-    );
+    expect(manifest.scenarios.map((scenario) => scenario.kind).toSet(), {
+      ExampleKind.console,
+      ExampleKind.check,
+      ExampleKind.lcovHtml,
+    });
   });
 
   test('terminal card renders the prompt and ANSI colors', () {
     final html = terminalCardHtml(
       prompt: 'coverde report console',
-      ansi: '\x1B[31m<\x1B[0m',
+      ansi: '\x1B[1;32m+\x1B[34m~\x1B[91m!\x1B[92m*\x1B[31m<\x1B[0m\x1B[',
     );
     expect(html, contains('→ coverde report console'));
+    expect(html, contains('font-weight:700'));
+    expect(html, contains('color:#3dd68c'));
+    expect(html, contains('color:#6cb6ff'));
+    expect(html, contains('color:#ff7b72'));
+    expect(html, contains('color:#7ee787'));
     expect(html, contains('<span style="color:#f14c4c">&lt;</span>'));
+    expect(html, contains('\x1B['));
     expect(html, contains('class="red"'));
+    expect(html, contains('background: transparent'));
+    expect(html, contains('background: #1e1e1e'));
+    expect(html, isNot(contains('#2b2b2b')));
+    expect(html, isNot(contains('margin: 24px')));
+  });
+
+  test('an lcov scenario without a page is rejected', () async {
+    final root = Directory.systemTemp.createTempSync('coverde_examples_page_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    await expectLater(
+      generateExamples(
+        manifest: ExampleManifest(
+          traceModifiedAt: DateTime.utc(2026, 11, 25, 14, 57, 5),
+          owner: 'mrverdant13',
+          repo: 'coverde',
+          ref: 'main',
+          sampleProject: 'unused',
+          scenarios: [
+            ExampleScenario(
+              kind: ExampleKind.lcovHtml,
+              prompt: 'coverde report lcov-html',
+              args: const [],
+              fixture: ExampleFixture.sample,
+              caption: 'Directory view',
+              output: 'dir.png',
+              markdown: 'dir.md',
+              pubdev: false,
+            ),
+          ],
+        ),
+        repoRoot: root.path,
+        screenshot: ({
+          required html,
+          required png,
+          required width,
+          required height,
+          terminalCard = false,
+        }) async {},
+      ),
+      throwsFormatException,
+    );
   });
 
   test('markdown wrappers use raw GitHub URLs', () async {
@@ -87,7 +135,9 @@ void main() {
         required png,
         required width,
         required height,
+        terminalCard = false,
       }) async {
+        expect(terminalCard, isTrue);
         expect(html.readAsStringSync(), contains('→ coverde check 50'));
         png.writeAsStringSync('png');
       },
@@ -158,7 +208,9 @@ void main() {
         required png,
         required width,
         required height,
+        terminalCard = false,
       }) async {
+        expect(terminalCard, isFalse);
         reports[p.basename(png.path)] = html.parent.parent.path;
         png.writeAsStringSync('png');
       },
@@ -215,9 +267,7 @@ void main() {
     };
     addTearDown(() => directory.deleteSync(recursive: true));
     final index = File(p.join(directory.path, 'lib/index.html'));
-    final file = File(
-      p.join(directory.path, 'lib/source_01.dart.gcov.html'),
-    );
+    final file = File(p.join(directory.path, 'lib/source_01.dart.gcov.html'));
     expect(index.existsSync(), isTrue);
     expect(file.existsSync(), isTrue);
     expect(index.readAsStringSync(), contains('2026-11-25'));

@@ -50,19 +50,19 @@ String ansiToHtml(String input) {
 }
 
 /// A dark terminal window whose first line is [prompt].
-String terminalCardHtml({
-  required String prompt,
-  required String ansi,
-}) {
+///
+/// The page behind the window is transparent. A screenshot cropped to the
+/// window keeps the rounded corners clear of the page.
+String terminalCardHtml({required String prompt, required String ansi}) {
   return '''
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <style>
-  html, body { margin: 0; background: #2b2b2b; }
+  html, body { margin: 0; background: transparent; }
   .window {
-    margin: 24px;
+    margin: 0;
     padding: 22px 26px 28px;
     background: #1e1e1e;
     border-radius: 22px;
