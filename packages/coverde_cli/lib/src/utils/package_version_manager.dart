@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:coverde/src/entities/entities.dart';
+import 'package:coverde/src/utils/stage_log.dart';
 import 'package:http/http.dart' as http;
 import 'package:io/ansi.dart';
 import 'package:mason_logger/mason_logger.dart';
@@ -254,9 +255,13 @@ class PackageVersionManager {
     late final http.Response packageInfoResponse;
     try {
       final packageInfoUri = Uri.parse('$baseUrl/api/packages/$packageName');
+      await logCoverdeStage('update check: requesting $packageInfoUri');
       packageInfoResponse = await httpClient
           .get(packageInfoUri)
           .timeout(const Duration(seconds: 5));
+      await logCoverdeStage(
+        'update check: response ${packageInfoResponse.statusCode}',
+      );
     } on Object catch (_, stackTrace) {
       Error.throwWithStackTrace(
         const UnexpectedRemotePackageVersioningInfosRetrievalFailure(),
@@ -393,6 +398,7 @@ class PackageVersionManager {
     Progress? globalPackageInstallationInfoRetrievalProgress;
     Progress? remotePackageVersioningInfosRetrievalProgress;
     try {
+      await logCoverdeStage('update check: reading global install');
       const globalPackageInstallationInfoRetrievalMessage =
           'Reviewing global package installation info...';
       globalPackageInstallationInfoRetrievalProgress = logger.progress(
@@ -401,6 +407,7 @@ class PackageVersionManager {
       final currentPackageInstallationInfo =
           await getGlobalPackageInstallationInfo();
       globalPackageInstallationInfoRetrievalProgress.cancel();
+      await logCoverdeStage('update check: global install read');
       final currentPackageVersion =
           currentPackageInstallationInfo.packageVersion;
       final packageName = currentPackageInstallationInfo.packageName;
@@ -417,6 +424,7 @@ class PackageVersionManager {
       final remotePackageVersioningInfos =
           await getRemotePackageVersioningInfos(packageName);
       remotePackageVersioningInfosRetrievalProgress.cancel();
+      await logCoverdeStage('update check: remote versions read');
 
       final dartVersion = Version.parse(rawDartVersion.split(' ').first);
       final latestCompatiblePackageVersioningInfo = remotePackageVersioningInfos
@@ -491,6 +499,7 @@ $currentPackageVersion \u2192 $latestVersion''';
         ..writeln('┗${'━' * boxLength}┛');
       logger.write(messageBuffer.toString());
     } on Object catch (e) {
+      await logCoverdeStage('update check: failed ($e)');
       var errorLogged = false;
       globalPackageInstallationInfoRetrievalProgress?.cancel();
       remotePackageVersioningInfosRetrievalProgress?.cancel();

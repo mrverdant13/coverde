@@ -1,15 +1,18 @@
 import 'package:args/command_runner.dart';
 import 'package:coverde/coverde.dart';
+import 'package:coverde/src/utils/stage_log.dart';
 import 'package:http/http.dart' as http;
 import 'package:io/ansi.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:universal_io/io.dart';
 
 Future<void> main(List<String> args) async {
+  enableCoverdeStageLogging();
+  await logCoverdeStage('start ${args.join(' ')}');
   final logger = Logger();
   final httpClient = http.Client();
   try {
-    return await coverde(
+    await coverde(
       args: args,
       logger: logger,
       globalLockFilePath: Platform.script
@@ -19,6 +22,7 @@ Future<void> main(List<String> args) async {
       httpClient: httpClient,
       rawDartVersion: Platform.version,
     );
+    await logCoverdeStage('command returned');
   } on CoverdeFailure catch (failure) {
     _logError(logger, failure.readableMessage);
     exit(failure.exitCode.code);
@@ -33,8 +37,11 @@ Future<void> main(List<String> args) async {
     _logError(logger, error, stackTrace);
     exit(ExitCode.software.code);
   } finally {
+    await logCoverdeStage('closing http client');
     httpClient.close();
+    await logCoverdeStage('http client closed');
   }
+  await logCoverdeStage('main returning');
 }
 
 void _logError(Logger logger, Object error, [Object? stackTrace]) {
