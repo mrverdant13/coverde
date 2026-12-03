@@ -19,7 +19,11 @@
 {%- else -%}
 {%- assign dir = "" -%}
 {%- endif -%}
+{%- if testLabel == "" -%}
+{%- assign sourceTitle = "LCOV - " | append: file.path | report_path -%}
+{%- else -%}
 {%- assign sourceTitle = "LCOV - " | append: testLabel | append: " - " | append: file.path | report_path -%}
+{%- endif -%}
 {%- if view == "func" or view == "func-c" -%}
 {%- assign pageTitle = sourceTitle | append: " - functions" -%}
 {%- else -%}

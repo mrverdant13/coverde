@@ -11,7 +11,11 @@
 {%- if root -%}
 {%- assign kind = "root" -%}
 {%- assign rel = "" -%}
+{%- if testLabel == "" -%}
+{%- assign pageTitle = "LCOV" -%}
+{%- else -%}
 {%- assign pageTitle = "LCOV - " | append: testLabel -%}
+{%- endif -%}
 {%- assign lineRate = root.lineRate -%}
 {%- assign linesHit = root.linesHit -%}
 {%- assign linesFound = root.linesFound -%}
@@ -37,7 +41,11 @@
 {%- else -%}
 {%- assign kind = "directory" -%}
 {%- assign rel = directory.path | report_path -%}
+{%- if testLabel == "" -%}
+{%- assign pageTitle = "LCOV - " | append: rel -%}
+{%- else -%}
 {%- assign pageTitle = "LCOV - " | append: testLabel | append: " - " | append: rel -%}
+{%- endif -%}
 {%- assign lineRate = directory.filesLineRate -%}
 {%- assign linesHit = directory.filesLinesHit -%}
 {%- assign linesFound = directory.filesLinesFound -%}

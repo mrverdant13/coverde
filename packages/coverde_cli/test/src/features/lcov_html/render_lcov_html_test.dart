@@ -9,6 +9,9 @@
 //
 // Function links open the recorded FN line. genhtml 2.0-1 subtracts 2, so
 // those hrefs are aligned to the recorded line before the comparison.
+//
+// A missing function or branch count is blank. genhtml prints 0 in the
+// header, so those cells are cleared before the comparison.
 
 import 'package:coverde/src/entities/coverage_document.dart';
 import 'package:coverde/src/features/lcov_html/render_lcov_html.dart';
@@ -99,8 +102,10 @@ void main() {
         final expectedDom = parse(expectedFile.readAsStringSync());
         _expectCoverdeFooter(actualDom.documentElement!);
         _expectRecordedFunctionLines(actualDom.documentElement!);
+        _expectBlankUnmeasuredCounts(actualDom.documentElement!);
         _alignFooter(expectedDom.documentElement!);
         _alignFunctionLines(expectedDom.documentElement!);
+        _alignUnmeasuredHeaderCounts(expectedDom.documentElement!);
         expect(
           _compareNodes(
             actualDom.documentElement!,
@@ -126,6 +131,41 @@ void main() {
       contains('</span>\n<span id="L'),
     );
   });
+
+  test('titles omit an empty test name', () async {
+    final packageRoot = Directory.current.path;
+    final sources = p.join(
+      packageRoot,
+      'e2e',
+      'suite',
+      'e2e',
+      'commands',
+      'render',
+      'fixtures',
+      'project',
+    );
+    await renderLcovHtmlReport(
+      document: CoverageDocument.parse(
+        'SF:lib/a.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n'
+        'SF:lib/src/b.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n',
+        traceModifiedAt: DateTime(2026, 11, 25),
+      ),
+      sources: FileCoverageSourceReader(
+        open: (path) => File(p.join(sources, path)),
+      ),
+      output: output,
+    );
+
+    expect(_title(output, 'index.html'), 'LCOV');
+    expect(_title(output, 'lib/index.html'), 'LCOV - lib');
+    expect(_title(output, 'lib/a.dart.gcov.html'), 'LCOV - lib/a.dart');
+    expect(
+      _title(output, 'lib/a.dart.func.html'),
+      'LCOV - lib/a.dart - functions',
+    );
+    expect(_title(output, 'lib/src/b.dart.gcov.html'), 'LCOV - lib/src/b.dart');
+    expect(_headerValue(_page(output, 'index.html'), 'Test:'), isEmpty);
+  });
 }
 
 Set<String> _files(String root) {
@@ -134,6 +174,75 @@ Set<String> _files(String root) {
       .whereType<File>()
       .map((file) => p.relative(file.path, from: root).replaceAll(r'\', '/'))
       .toSet();
+}
+
+void _expectBlankUnmeasuredCounts(Element document) {
+  for (final row in _measurementRows(document)) {
+    final rate = _rateCell(row);
+    if (rate == null || rate.text.trim() != '-') continue;
+    expect(rate.classes, contains('headerCovTableEntryHi'));
+    for (final count in _countCells(row, rate)) {
+      expect(count.text.trim(), isEmpty);
+    }
+  }
+}
+
+void _alignUnmeasuredHeaderCounts(Element document) {
+  for (final row in _measurementRows(document)) {
+    final rate = _rateCell(row);
+    if (rate == null || rate.text.trim() != '-') continue;
+    for (final count in _countCells(row, rate)) {
+      if (count.text.trim() == '0') count.nodes.clear();
+    }
+  }
+}
+
+Iterable<Element> _measurementRows(Element document) {
+  return document.querySelectorAll('tr').where((row) {
+    return _cells(
+      row,
+    ).any((cell) => cell.text == 'Functions:' || cell.text == 'Branches:');
+  });
+}
+
+Element? _rateCell(Element row) {
+  for (final cell in _cells(row)) {
+    if (cell.text.trim() == '-') return cell;
+  }
+  return null;
+}
+
+List<Element> _countCells(Element row, Element rate) {
+  final cells = _cells(row);
+  final index = cells.indexOf(rate);
+  return cells.skip(index + 1).take(2).toList();
+}
+
+List<Element> _cells(Element row) {
+  return [
+    for (final child in row.children)
+      if (child.localName == 'td') child,
+  ];
+}
+
+Element _page(Directory report, String relative) {
+  return parse(
+    File(p.join(report.path, relative)).readAsStringSync(),
+  ).documentElement!;
+}
+
+String _title(Directory report, String relative) {
+  return _page(report, relative).querySelector('title')!.text;
+}
+
+String _headerValue(Element document, String label) {
+  for (final row in document.querySelectorAll('tr')) {
+    final cells = _cells(row);
+    for (var index = 0; index < cells.length - 1; index++) {
+      if (cells[index].text == label) return cells[index + 1].text;
+    }
+  }
+  fail('Missing header $label');
 }
 
 const _coverdeReportUrl = 'https://github.com/mrverdant13/coverde';
