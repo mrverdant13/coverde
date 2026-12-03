@@ -13,14 +13,14 @@ void enableCoverdeStageLogging() {
 }
 // coverage:ignore-end
 
-/// Writes [stage] to stderr and flushes before returning.
+/// Writes [stage] to stderr without flushing.
 ///
-/// macOS CI can stop while merging lcov traces and leave no error. The last
-/// flushed line names the stage that did not finish.
+/// macOS CI stops after a merged-trace append. Flushing stderr is skipped so
+/// the next run can show whether that flush is what keeps the process there.
+/// The last line that reaches the log names the stage that was written.
 Future<void> logCoverdeStage(String stage) async {
   if (!_stageLoggingEnabled) return;
   // coverage:ignore-start
   stderr.writeln('[coverde $pid] $stage');
-  await stderr.flush();
   // coverage:ignore-end
 }
