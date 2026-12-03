@@ -4,6 +4,7 @@ import 'package:coverde/src/features/comparison/models/numeric_comparison.dart';
 import 'package:coverde/src/features/coverde_config/coverde_config.dart';
 import 'package:coverde/src/features/transformations/transformations.dart';
 import 'package:coverde/src/utils/path.dart';
+import 'package:coverde/src/utils/stage_log.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:universal_io/io.dart';
@@ -154,6 +155,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
 
   @override
   Future<void> run() async {
+    logCoverdeStage('transform: start');
     final argResults = this.argResults!;
     final rawTransformations = argResults.multiOption(transformationsOption);
     final explain = argResults.flag(explainFlag);
@@ -193,6 +195,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
       );
     }
 
+    logCoverdeStage('transform: config read');
     final steps = _resolveExternalPresets(
       _resolveSteps(
         rawTransformations: rawTransformations,
@@ -200,9 +203,11 @@ Presets can be defined in $_configFileName under the `transformations` key.
         configPath: coverdeConfigPath,
       ),
     );
+    logCoverdeStage('transform: resolved ${steps.length} steps');
 
     if (explain) {
       _printExplain(steps);
+      logCoverdeStage('transform: explain done');
       return;
     }
 
@@ -220,7 +225,11 @@ Presets can be defined in $_configFileName under the `transformations` key.
 
     final CoverageDocument document;
     try {
+      logCoverdeStage('transform: parsing $originPath');
       document = await CoverageDocument.parseStreaming(origin);
+      logCoverdeStage(
+        'transform: parsed ${document.files.length} files from $originPath',
+      );
     } on FileSystemException catch (exception) {
       throw CoverdeTransformFileReadFailure.fromFileSystemException(
         filePath: originPath,
@@ -228,7 +237,9 @@ Presets can be defined in $_configFileName under the `transformations` key.
       );
     }
 
+    logCoverdeStage('transform: applying ${steps.length} steps');
     final acceptedRawData = _applyTransformations(document, steps);
+    logCoverdeStage('transform: applied ${acceptedRawData.length} records');
 
     try {
       destination.parent.createSync(recursive: true);
@@ -243,20 +254,35 @@ Presets can be defined in $_configFileName under the `transformations` key.
     }
     final finalContent = acceptedRawData.join('\n');
 
+    final mode = shouldOverride ? 'write' : 'append';
     RandomAccessFile? raf;
     try {
+      logCoverdeStage('transform: opening $destinationPath mode=$mode');
       raf = await destination.open(
         mode: shouldOverride ? FileMode.writeOnly : FileMode.append,
       );
       if (shouldOverride) {
+        logCoverdeStage('transform: truncating $destinationPath');
         await raf.truncate(0);
+        logCoverdeStage('transform: truncated $destinationPath');
       } else {
+        logCoverdeStage('transform: reading length of $destinationPath');
         final length = await raf.length();
+        logCoverdeStage('transform: length of $destinationPath is $length');
         await raf.setPosition(length);
-        if (length > 0) await raf.writeString('\n');
+        logCoverdeStage('transform: positioned $destinationPath at $length');
+        if (length > 0) {
+          logCoverdeStage('transform: writing separator to $destinationPath');
+          await raf.writeString('\n');
+        }
       }
+      logCoverdeStage(
+        'transform: writing ${finalContent.length} chars to $destinationPath',
+      );
       await raf.writeString(finalContent);
+      logCoverdeStage('transform: flushing $destinationPath');
       await raf.flush();
+      logCoverdeStage('transform: flushed $destinationPath');
     } on FileSystemException catch (exception, stackTrace) {
       Error.throwWithStackTrace(
         CoverdeTransformFileWriteFailure.fromFileSystemException(
@@ -266,8 +292,11 @@ Presets can be defined in $_configFileName under the `transformations` key.
         stackTrace,
       );
     } finally {
+      logCoverdeStage('transform: closing $destinationPath');
       await raf?.close();
+      logCoverdeStage('transform: closed $destinationPath');
     }
+    logCoverdeStage('transform: done');
   }
 
   void _printExplain(List<Transformation> steps) {

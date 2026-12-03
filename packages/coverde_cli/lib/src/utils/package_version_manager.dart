@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:coverde/src/entities/entities.dart';
+import 'package:coverde/src/utils/stage_log.dart';
 import 'package:http/http.dart' as http;
 import 'package:io/ansi.dart';
 import 'package:mason_logger/mason_logger.dart';
@@ -393,6 +394,7 @@ class PackageVersionManager {
     Progress? globalPackageInstallationInfoRetrievalProgress;
     Progress? remotePackageVersioningInfosRetrievalProgress;
     try {
+      logCoverdeStage('update check: reading global install');
       const globalPackageInstallationInfoRetrievalMessage =
           'Reviewing global package installation info...';
       globalPackageInstallationInfoRetrievalProgress = logger.progress(
@@ -401,6 +403,7 @@ class PackageVersionManager {
       final currentPackageInstallationInfo =
           await getGlobalPackageInstallationInfo();
       globalPackageInstallationInfoRetrievalProgress.cancel();
+      logCoverdeStage('update check: global install read');
       final currentPackageVersion =
           currentPackageInstallationInfo.packageVersion;
       final packageName = currentPackageInstallationInfo.packageName;
@@ -414,9 +417,11 @@ class PackageVersionManager {
       remotePackageVersioningInfosRetrievalProgress = logger.progress(
         remotePackageVersioningInfosRetrievalMessage,
       );
+      logCoverdeStage('update check: reading remote versions');
       final remotePackageVersioningInfos =
           await getRemotePackageVersioningInfos(packageName);
       remotePackageVersioningInfosRetrievalProgress.cancel();
+      logCoverdeStage('update check: remote versions read');
 
       final dartVersion = Version.parse(rawDartVersion.split(' ').first);
       final latestCompatiblePackageVersioningInfo = remotePackageVersioningInfos
@@ -491,6 +496,7 @@ $currentPackageVersion \u2192 $latestVersion''';
         ..writeln('┗${'━' * boxLength}┛');
       logger.write(messageBuffer.toString());
     } on Object catch (e) {
+      logCoverdeStage('update check: failed ($e)');
       var errorLogged = false;
       globalPackageInstallationInfoRetrievalProgress?.cancel();
       remotePackageVersioningInfosRetrievalProgress?.cancel();
