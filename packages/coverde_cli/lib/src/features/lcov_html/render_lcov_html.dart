@@ -7,6 +7,7 @@ import 'package:coverde/src/features/reporting/reporters/coverage_source_reader.
 import 'package:coverde/src/features/reporting/reporters/report_destination.dart';
 import 'package:coverde/src/features/reporting/reporters/template_coverage_reporter.dart';
 import 'package:coverde/src/features/reporting/templates/report_definition.dart';
+import 'package:coverde/src/utils/package_data.dart';
 import 'package:path/path.dart' as p;
 import 'package:universal_io/io.dart';
 
@@ -20,6 +21,8 @@ import 'package:universal_io/io.dart';
 /// [date] is the test date printed in the page header. When it is omitted,
 /// the trace modification time is used, or the current time when the trace
 /// has none.
+///
+/// The footer names coverde and this package's [packageVersion].
 /// {@endtemplate}
 Future<void> renderLcovHtmlReport({
   required CoverageDocument document,
@@ -44,7 +47,10 @@ Future<void> renderLcovHtmlReport({
       document: document,
       sources: sources,
       destination: DirectoryReportDestination(output),
-      variables: {'date': _formatDate(date ?? document.traceModifiedAt)},
+      variables: {
+        'date': _formatDate(date ?? document.traceModifiedAt),
+        'version': packageVersion,
+      },
       thresholds: {'lcov-lo': medium, 'lcov-hi': high},
     ),
   );
