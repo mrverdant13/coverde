@@ -8,7 +8,7 @@
 // the rest of the page is compared.
 //
 // Function links open the recorded FN line. genhtml 2.0-1 subtracts 2, so
-// those hrefs are aligned to the recorded line before the comparison.
+// those links are aligned to the recorded line before the comparison.
 
 import 'package:coverde/src/entities/coverage_document.dart';
 import 'package:coverde/src/features/lcov_html/render_lcov_html.dart';
