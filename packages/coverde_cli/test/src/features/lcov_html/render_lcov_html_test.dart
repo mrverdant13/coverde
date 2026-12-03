@@ -3,12 +3,17 @@
 // The built-in report is compared to the LCOV genhtml fixtures. Whitespace
 // between tags is ignored. Text and attributes are not.
 //
+// The footer names coverde and this package version. The fixtures still say
+// LCOV 2.0-1. That producer line is checked on its own, then aligned before
+// the rest of the page is compared.
+//
 // Function links follow genhtml 2.0-1: the recorded line minus 2, and never
 // below line 1.
 
 import 'package:coverde/src/entities/coverage_document.dart';
 import 'package:coverde/src/features/lcov_html/render_lcov_html.dart';
 import 'package:coverde/src/features/reporting/reporters/coverage_source_reader.dart';
+import 'package:coverde/src/utils/package_data.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
 import 'package:path/path.dart' as p;
@@ -90,10 +95,15 @@ void main() {
       final expectedFile = File(p.join(fixture, relative));
       final actualFile = File(p.join(output.path, relative));
       if (relative.endsWith('.html')) {
+        final actualDom = parse(actualFile.readAsStringSync());
+        final expectedDom = parse(expectedFile.readAsStringSync());
+        _expectCoverdeFooter(actualDom.documentElement!);
+        _alignFooter(expectedDom.documentElement!);
         expect(
-          _difference(
-            actualFile.readAsStringSync(),
-            expectedFile.readAsStringSync(),
+          _compareNodes(
+            actualDom.documentElement!,
+            expectedDom.documentElement!,
+            'html',
           ),
           isNull,
           reason: relative,
@@ -124,12 +134,24 @@ Set<String> _files(String root) {
       .toSet();
 }
 
-String? _difference(String actual, String expected) {
-  return _compareNodes(
-    parse(actual).documentElement!,
-    parse(expected).documentElement!,
-    'html',
-  );
+const _coverdeReportUrl = 'https://github.com/mrverdant13/coverde';
+
+void _expectCoverdeFooter(Element document) {
+  final link = document.querySelector('td.versionInfo a');
+  expect(link, isNotNull);
+  expect(link!.text, 'coverde version $packageVersion');
+  expect(link.attributes['href'], _coverdeReportUrl);
+  expect(link.attributes['target'], isNull);
+}
+
+void _alignFooter(Element document) {
+  final link = document.querySelector('td.versionInfo a');
+  expect(link, isNotNull);
+  link!.attributes['href'] = _coverdeReportUrl;
+  link.attributes.remove('target');
+  link.nodes
+    ..clear()
+    ..add(Text('coverde version $packageVersion'));
 }
 
 String? _compareNodes(Node actual, Node expected, String path) {
