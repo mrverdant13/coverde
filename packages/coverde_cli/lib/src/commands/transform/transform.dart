@@ -248,7 +248,6 @@ Presets can be defined in $_configFileName under the `transformations` key.
       raf = await destination.open(
         mode: shouldOverride ? FileMode.writeOnly : FileMode.append,
       );
-      await raf.lock(FileLock.blockingExclusive);
       if (shouldOverride) {
         await raf.truncate(0);
       } else {
@@ -267,7 +266,6 @@ Presets can be defined in $_configFileName under the `transformations` key.
         stackTrace,
       );
     } finally {
-      await raf?.unlock();
       await raf?.close();
     }
   }
