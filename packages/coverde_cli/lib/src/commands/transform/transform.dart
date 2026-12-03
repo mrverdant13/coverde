@@ -292,8 +292,8 @@ Presets can be defined in $_configFileName under the `transformations` key.
       // Do not call [RandomAccessFile.unlock]. On macOS that call never
       // returns after [FileLock.blockingExclusive], so `coverage.merge`
       // stays on `transform: unlocking` and the runner is cancelled.
-      // Closing the descriptor releases the lock: POSIX drops every fcntl
-      // lock for the file, and Windows drops the locks on that handle.
+      // Closing the descriptor releases the lock. POSIX drops every lock
+      // the process holds on that file, and Windows drops the handle's locks.
       await logCoverdeStage(
         'transform: closing trace file $destinationPath to release the lock',
       );
