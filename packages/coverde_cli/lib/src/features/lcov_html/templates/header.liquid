@@ -28,8 +28,8 @@
           <td></td>
           <td class="headerItem">Functions:</td>
           <td class="headerCovTableEntry{%- if functionRate == null -%}Hi{%- else -%}{% render 'level.liquid', rate: functionRate, lo: lo, hi: hi %}{%- endif -%}">{%- if functionRate == null -%}-{%- else -%}{{ functionRate | fixed: 1 }}&nbsp;%{%- endif -%}</td>
-          <td class="headerCovTableEntry">{%- if functionsFound == null -%}0{%- else -%}{{ functionsFound }}{%- endif -%}</td>
-          <td class="headerCovTableEntry">{%- if functionsHit == null -%}0{%- else -%}{{ functionsHit }}{%- endif -%}</td>
+          <td class="headerCovTableEntry">{%- if functionsFound != null -%}{{ functionsFound }}{%- endif -%}</td>
+          <td class="headerCovTableEntry">{%- if functionsHit != null -%}{{ functionsHit }}{%- endif -%}</td>
         </tr>
         <tr>
           <td></td>
@@ -37,8 +37,8 @@
           <td></td>
           <td class="headerItem">Branches:</td>
           <td class="headerCovTableEntry{%- if branchRate == null -%}Hi{%- else -%}{% render 'level.liquid', rate: branchRate, lo: lo, hi: hi %}{%- endif -%}">{%- if branchRate == null -%}-{%- else -%}{{ branchRate | fixed: 1 }}&nbsp;%{%- endif -%}</td>
-          <td class="headerCovTableEntry">{%- if branchesFound == null -%}0{%- else -%}{{ branchesFound }}{%- endif -%}</td>
-          <td class="headerCovTableEntry">{%- if branchesHit == null -%}0{%- else -%}{{ branchesHit }}{%- endif -%}</td>
+          <td class="headerCovTableEntry">{%- if branchesFound != null -%}{{ branchesFound }}{%- endif -%}</td>
+          <td class="headerCovTableEntry">{%- if branchesHit != null -%}{{ branchesHit }}{%- endif -%}</td>
         </tr>
         <tr><td><img src="{{ pathToRoot }}glass.png" width=3 height=3 alt=""></td></tr>
       </table>
