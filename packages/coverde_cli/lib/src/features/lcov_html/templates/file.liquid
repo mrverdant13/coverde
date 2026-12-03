@@ -56,10 +56,8 @@
               <td class="tableHead">Hit count {% render 'sort_head.liquid', pathToRoot: pathToRoot, active: view == "func-c", href: countHref, alt: "Sort by function hit count", title: "Click to sort table by function hit count" %}</td>
             </tr>
             {%- for function in functions -%}
-            {%- assign startLine = function.line | minus: 2 -%}
-            {%- if startLine < 1 -%}{%- assign startLine = 1 -%}{%- endif -%}
             <tr>
-              <td class="coverFn"><a href="{{ file.name }}.gcov.html#L{{ startLine }}">{{ function.name | escape }}</a></td>
+              <td class="coverFn"><a href="{{ file.name }}.gcov.html#L{{ function.line }}">{{ function.name | escape }}</a></td>
               <td class="{%- if function.hits > 0 -%}coverFnHi{%- else -%}coverFnLo{%- endif -%}">{{ function.hits }}</td>
             </tr>
             {%- endfor -%}

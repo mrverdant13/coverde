@@ -7,8 +7,8 @@
 // LCOV 2.0-1. That producer line is checked on its own, then aligned before
 // the rest of the page is compared.
 //
-// Function links follow genhtml 2.0-1: the recorded line minus 2, and never
-// below line 1.
+// Function links open the recorded FN line. genhtml 2.0-1 subtracts 2, so
+// those hrefs are aligned to the recorded line before the comparison.
 
 import 'package:coverde/src/entities/coverage_document.dart';
 import 'package:coverde/src/features/lcov_html/render_lcov_html.dart';
@@ -98,7 +98,9 @@ void main() {
         final actualDom = parse(actualFile.readAsStringSync());
         final expectedDom = parse(expectedFile.readAsStringSync());
         _expectCoverdeFooter(actualDom.documentElement!);
+        _expectRecordedFunctionLines(actualDom.documentElement!);
         _alignFooter(expectedDom.documentElement!);
+        _alignFunctionLines(expectedDom.documentElement!);
         expect(
           _compareNodes(
             actualDom.documentElement!,
@@ -136,12 +138,33 @@ Set<String> _files(String root) {
 
 const _coverdeReportUrl = 'https://github.com/mrverdant13/coverde';
 
+const _recordedFunctionLines = {'add': '1', 'unused': '8', 'greet': '1'};
+
 void _expectCoverdeFooter(Element document) {
   final link = document.querySelector('td.versionInfo a');
   expect(link, isNotNull);
   expect(link!.text, 'coverde version $packageVersion');
   expect(link.attributes['href'], _coverdeReportUrl);
   expect(link.attributes['target'], isNull);
+}
+
+void _expectRecordedFunctionLines(Element document) {
+  for (final anchor in document.querySelectorAll('td.coverFn a')) {
+    final line = _recordedFunctionLines[anchor.text];
+    expect(line, isNotNull, reason: anchor.text);
+    expect(anchor.attributes['href'], endsWith('#L$line'));
+  }
+}
+
+void _alignFunctionLines(Element document) {
+  for (final anchor in document.querySelectorAll('td.coverFn a')) {
+    final line = _recordedFunctionLines[anchor.text];
+    final href = anchor.attributes['href'];
+    if (line == null || href == null) continue;
+    final hash = href.indexOf('#');
+    final prefix = hash == -1 ? href : href.substring(0, hash);
+    anchor.attributes['href'] = '$prefix#L$line';
+  }
 }
 
 void _alignFooter(Element document) {
