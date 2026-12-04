@@ -1,3 +1,4 @@
+// cspell:ignore FILETIME rstrtmgr
 import 'dart:async';
 import 'dart:convert' show Encoding, utf8;
 
