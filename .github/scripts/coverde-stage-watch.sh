@@ -39,6 +39,15 @@ if [ "${#logs[@]}" -eq 0 ]; then
   echo "coverde stage watch: no stage logs"
 fi
 
+waits=("${dir}"/ripple-wait-*.log)
+if [ "${#waits[@]}" -eq 0 ]; then
+  echo "coverde stage watch: no wait logs"
+fi
+for log in "${waits[@]}"; do
+  echo "===== ${log} ====="
+  cat "${log}"
+done
+
 for log in "${logs[@]}"; do
   echo "===== ${log} ====="
   cat "${log}"
