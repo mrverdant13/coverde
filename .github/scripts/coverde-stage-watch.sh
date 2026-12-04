@@ -57,8 +57,13 @@ done
 echo "coverde stage watch: looking for ripple"
 found=()
 while IFS= read -r line; do
-  pid="${line%% *}"
-  rest="${line#"${pid}" }"
+  # pid= is padded with leading spaces. read drops them.
+  read -r pid rest <<< "${line}"
+  case "${pid}" in
+    ''|*[!0-9]*)
+      continue
+      ;;
+  esac
   case "${rest}" in
     *ripple*)
       found+=("${pid}")
