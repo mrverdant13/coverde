@@ -3,18 +3,23 @@ import 'package:coverde/coverde.dart';
 import 'package:http/http.dart' as http;
 import 'package:io/ansi.dart';
 import 'package:mason_logger/mason_logger.dart';
+import 'package:path/path.dart' as p;
 import 'package:universal_io/io.dart';
 
 Future<void> main(List<String> args) async {
   final logger = Logger();
   final httpClient = http.Client();
+  final isStandaloneExecutable =
+      p.basenameWithoutExtension(Platform.resolvedExecutable).toLowerCase() !=
+      'dart';
+  final globalLockFilePath = isStandaloneExecutable
+      ? null
+      : Platform.script.resolve('../pubspec.lock').toFilePath();
   try {
     return await coverde(
       args: args,
       logger: logger,
-      globalLockFilePath: Platform.script
-          .resolve('../pubspec.lock')
-          .toFilePath(),
+      globalLockFilePath: globalLockFilePath,
       pubApiBaseUrl: 'https://pub.dev',
       httpClient: httpClient,
       rawDartVersion: Platform.version,

@@ -12,9 +12,11 @@ class PackageVersionManagerDependencies {
   const PackageVersionManagerDependencies({
     required this.logger,
     required this.httpClient,
-    required this.globalLockFilePath,
     required this.baseUrl,
     required this.rawDartVersion,
+    this.globalLockFilePath,
+    this.currentPackageName = packageName,
+    this.currentPackageVersion = packageVersion,
   });
 
   /// {@template coverde_cli.package_version_manager_dependencies.logger}
@@ -30,9 +32,27 @@ class PackageVersionManagerDependencies {
   // Long doc template identifier.
   // ignore: lines_longer_than_80_chars
   /// {@template coverde_cli.package_version_manager_dependencies.global_lock_file_path}
-  /// The lock file path of the global package.
+  /// The lock file path of the global package, if installed via
+  /// `dart pub global activate`.
+  ///
+  /// When `null`, update checks use [currentPackageName] and
+  /// [currentPackageVersion] instead of reading a lock file from disk.
   /// {@endtemplate}
-  final String globalLockFilePath;
+  final String? globalLockFilePath;
+
+  // Long doc template identifier.
+  // ignore: lines_longer_than_80_chars
+  /// {@template coverde_cli.package_version_manager_dependencies.current_package_name}
+  /// The name of the currently running package.
+  /// {@endtemplate}
+  final String currentPackageName;
+
+  // Long doc template identifier.
+  // ignore: lines_longer_than_80_chars
+  /// {@template coverde_cli.package_version_manager_dependencies.current_package_version}
+  /// The version of the currently running package.
+  /// {@endtemplate}
+  final String currentPackageVersion;
 
   /// {@template coverde_cli.package_version_manager_dependencies.base_url}
   /// The base URL of the Pub API.
@@ -53,6 +73,8 @@ class PackageVersionManagerDependencies {
         logger == other.logger &&
         httpClient == other.httpClient &&
         globalLockFilePath == other.globalLockFilePath &&
+        currentPackageName == other.currentPackageName &&
+        currentPackageVersion == other.currentPackageVersion &&
         baseUrl == other.baseUrl &&
         rawDartVersion == other.rawDartVersion;
   }
@@ -63,6 +85,8 @@ class PackageVersionManagerDependencies {
     logger,
     httpClient,
     globalLockFilePath,
+    currentPackageName,
+    currentPackageVersion,
     baseUrl,
     rawDartVersion,
   ]);

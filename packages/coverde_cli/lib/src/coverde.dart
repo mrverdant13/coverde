@@ -7,10 +7,10 @@ import 'package:mason_logger/mason_logger.dart';
 Future<void> coverde({
   required List<String> args,
   required Logger logger,
-  required String globalLockFilePath,
   required String pubApiBaseUrl,
   required http.Client httpClient,
   required String rawDartVersion,
+  String? globalLockFilePath,
 }) async {
   final packageVersionManagerDependencies = PackageVersionManagerDependencies(
     logger: logger,

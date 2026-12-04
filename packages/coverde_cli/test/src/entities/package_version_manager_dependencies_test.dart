@@ -31,6 +31,8 @@ void main() {
         logger: _MockLogger(),
         httpClient: _MockHttpClient(),
         globalLockFilePath: 'some/path/to/other/pubspec.lock',
+        currentPackageName: 'other_package',
+        currentPackageVersion: '1.0.0',
         baseUrl: 'https://other-example.net',
         rawDartVersion: '3.5.0',
       );
@@ -57,11 +59,23 @@ void main() {
         logger: _MockLogger(),
         httpClient: _MockHttpClient(),
         globalLockFilePath: 'some/path/to/other/pubspec.lock',
+        currentPackageName: 'other_package',
+        currentPackageVersion: '1.0.0',
         baseUrl: 'https://other-example.net',
         rawDartVersion: '3.5.0',
       );
       expect(subject.hashCode, same.hashCode);
       expect(subject.hashCode, isNot(other.hashCode));
+    });
+
+    test('allows omitting globalLockFilePath', () {
+      final dependencies = PackageVersionManagerDependencies(
+        logger: _MockLogger(),
+        httpClient: _MockHttpClient(),
+        baseUrl: 'https://example.com',
+        rawDartVersion: '3.6.0',
+      );
+      expect(dependencies.globalLockFilePath, isNull);
     });
   });
 }

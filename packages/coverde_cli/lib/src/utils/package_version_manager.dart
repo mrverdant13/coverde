@@ -33,7 +33,19 @@ class PackageVersionManager {
   // ignore: lines_longer_than_80_chars
   /// {@macro coverde_cli.package_version_manager_dependencies.global_lock_file_path}
   @visibleForTesting
-  String get globalLockFilePath => dependencies.globalLockFilePath;
+  String? get globalLockFilePath => dependencies.globalLockFilePath;
+
+  // Long doc template identifier.
+  // ignore: lines_longer_than_80_chars
+  /// {@macro coverde_cli.package_version_manager_dependencies.current_package_name}
+  @visibleForTesting
+  String get currentPackageName => dependencies.currentPackageName;
+
+  // Long doc template identifier.
+  // ignore: lines_longer_than_80_chars
+  /// {@macro coverde_cli.package_version_manager_dependencies.current_package_version}
+  @visibleForTesting
+  String get currentPackageVersion => dependencies.currentPackageVersion;
 
   /// {@macro coverde_cli.package_version_manager_dependencies.base_url}
   @visibleForTesting
@@ -45,12 +57,19 @@ class PackageVersionManager {
 
   /// Get the global versioning info of the running package.
   ///
-  /// Throws [CoverdeGetGlobalPackageInstallationInfoFailure] if a failure
-  /// occurs.
+  /// Throws [StateError] if [globalLockFilePath] is `null`, or
+  /// [CoverdeGetGlobalPackageInstallationInfoFailure] if a failure occurs.
   @visibleForTesting
   Future<PackageVersioningInfo> getGlobalPackageInstallationInfo() async {
-    final lockFile = File(globalLockFilePath);
-    if (!FileSystemEntity.isFileSync(globalLockFilePath)) {
+    final lockFilePath = globalLockFilePath;
+    if (lockFilePath == null) {
+      throw StateError(
+        'Cannot retrieve global package installation info without a '
+        'globalLockFilePath.',
+      );
+    }
+    final lockFile = File(lockFilePath);
+    if (!FileSystemEntity.isFileSync(lockFilePath)) {
       throw AbsentGlobalLockFileForGlobalInstallationFailure(
         lockFile: lockFile,
       );
@@ -393,21 +412,31 @@ class PackageVersionManager {
     Progress? globalPackageInstallationInfoRetrievalProgress;
     Progress? remotePackageVersioningInfosRetrievalProgress;
     try {
-      const globalPackageInstallationInfoRetrievalMessage =
-          'Reviewing global package installation info...';
-      globalPackageInstallationInfoRetrievalProgress = logger.progress(
-        globalPackageInstallationInfoRetrievalMessage,
-      );
-      final currentPackageInstallationInfo =
-          await getGlobalPackageInstallationInfo();
-      globalPackageInstallationInfoRetrievalProgress.cancel();
-      final currentPackageVersion =
-          currentPackageInstallationInfo.packageVersion;
-      final packageName = currentPackageInstallationInfo.packageName;
-      logger.detail(
-        'Global package installation info found:     '
-        '$packageName @ $currentPackageVersion',
-      );
+      final String packageName;
+      final Version currentPackageVersion;
+      if (globalLockFilePath != null) {
+        const globalPackageInstallationInfoRetrievalMessage =
+            'Reviewing global package installation info...';
+        globalPackageInstallationInfoRetrievalProgress = logger.progress(
+          globalPackageInstallationInfoRetrievalMessage,
+        );
+        final currentPackageInstallationInfo =
+            await getGlobalPackageInstallationInfo();
+        globalPackageInstallationInfoRetrievalProgress.cancel();
+        currentPackageVersion = currentPackageInstallationInfo.packageVersion;
+        packageName = currentPackageInstallationInfo.packageName;
+        logger.detail(
+          'Global package installation info found:     '
+          '$packageName @ $currentPackageVersion',
+        );
+      } else {
+        packageName = currentPackageName;
+        currentPackageVersion = Version.parse(this.currentPackageVersion);
+        logger.detail(
+          'Embedded package info found: '
+          '$packageName @ $currentPackageVersion',
+        );
+      }
 
       const remotePackageVersioningInfosRetrievalMessage =
           'Reviewing remote package versioning infos...';
@@ -459,8 +488,9 @@ ${lightGray.wrap(currentPackageVersion.toString())} \u2192 ${lightGreen.wrap(lat
       final unstyledVersionsMessage = '''
 $currentPackageVersion \u2192 $latestVersion''';
 
-      final unstyledCommand =
-          'dart pub global activate $packageName $latestVersion';
+      final unstyledCommand = globalLockFilePath != null
+          ? 'dart pub global activate $packageName $latestVersion'
+          : 'dart install $packageName@$latestVersion';
       final styledCommand = wrapWith(unstyledCommand, [lightCyan, styleBold])!;
       String buildCommandMessage(String command) => 'Run $command to update.';
       final styledCommandMessage = buildCommandMessage(styledCommand);
