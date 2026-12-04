@@ -118,7 +118,19 @@ jobs:
       - name: Check coverage
         run: ripple run coverage.check --fail-fast
       - name: Merge coverage
+        if: matrix.os != 'macos-latest'
         run: ripple run coverage.merge
+      - name: Merge coverage
+        if: matrix.os == 'macos-latest'
+        run: |
+          set +e
+          bash .github/scripts/coverde-stage-watch.sh &
+          watch_pid=$!
+          ripple run coverage.merge
+          status=$?
+          kill "${watch_pid}" 2>/dev/null || true
+          wait "${watch_pid}" 2>/dev/null || true
+          exit "${status}"
       - name: Update coverage trace file as artifact
         uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest' && hashFiles('coverage/merged.lcov.info') != ''
