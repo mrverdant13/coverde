@@ -2,7 +2,6 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/entities/entities.dart';
-import 'package:coverde/src/utils/stage_log.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:process/process.dart';
@@ -71,10 +70,7 @@ class CoverdeCommandRunner extends CommandRunner<void> {
 
   @override
   Future<void> runCommand(ArgResults topLevelResults) async {
-    final commandPath = _commandPath(topLevelResults);
-    logCoverdeStage('runner: running $commandPath');
     await super.runCommand(topLevelResults);
-    logCoverdeStage('runner: finished $commandPath');
     final updateCheckMode = UpdateCheckMode.values.firstWhere(
       // It is safe to look up the update check mode by identifier because the
       // allowed values are validated by the args parser.
@@ -86,30 +82,13 @@ class CoverdeCommandRunner extends CommandRunner<void> {
       UpdateCheckMode.enabled => Level.quiet,
       UpdateCheckMode.enabledVerbose => Level.verbose,
     };
-    if (temporalLoggerLevel == null) {
-      logCoverdeStage('runner: update check disabled');
-      return;
-    }
+    if (temporalLoggerLevel == null) return;
     final originalLoggerLevel = logger.level;
     try {
       logger.level = temporalLoggerLevel;
-      logCoverdeStage('runner: update check starting');
       await packageVersionManager?.promptUpdate();
-      logCoverdeStage('runner: update check finished');
     } finally {
       logger.level = originalLoggerLevel;
     }
   }
-}
-
-String _commandPath(ArgResults results) {
-  final names = <String>[];
-  var current = results.command;
-  while (current != null) {
-    final name = current.name;
-    if (name != null) names.add(name);
-    current = current.command;
-  }
-  if (names.isEmpty) return '(none)';
-  return names.join(' ');
 }

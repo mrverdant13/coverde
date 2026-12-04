@@ -131,7 +131,7 @@ scripts:
     description: Merge sanitized package coverage traces into one root trace
     run:
       - "{{coverde}} rm --no-dry-run ${RIPPLE_ROOT_PATH}/coverage/merged.lcov.info"
-      - "ripple exec --preset coverage-sanitized -- '{{coverde}}' --update-check disabled transform --input coverage/sanitized.lcov.info --output ${RIPPLE_ROOT_PATH}/coverage/merged.lcov.info --transformations relative=${RIPPLE_ROOT_PATH}"
+      - "ripple exec --preset coverage-sanitized -- '{{coverde}}' transform --input coverage/sanitized.lcov.info --output ${RIPPLE_ROOT_PATH}/coverage/merged.lcov.info --transformations relative=${RIPPLE_ROOT_PATH}"
   coverage.report:
     description: Generate HTML coverage report
     run: "{{coverde}} report --input ${RIPPLE_ROOT_PATH}/coverage/merged.lcov.info --output ${RIPPLE_ROOT_PATH}/coverage/html/"
