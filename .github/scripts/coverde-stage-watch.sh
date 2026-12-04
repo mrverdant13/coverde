@@ -85,16 +85,16 @@ print_children() {
     return
   fi
   while IFS= read -r line; do
-    read -r cpid ppid stat rest <<< "${line}"
-    case "${cpid}" in
+    read -r child ppid stat rest <<< "${line}"
+    case "${child}" in
       ''|*[!0-9]*)
         continue
         ;;
     esac
     if [ "${ppid}" = "${parent}" ]; then
       child_lines=$((child_lines + 1))
-      echo "coverde stage watch: child ${cpid} parent ${parent} ${stat} ${rest}"
-      print_children "${cpid}" "$((depth + 1))"
+      echo "coverde stage watch: child ${child} parent ${parent} ${stat} ${rest}"
+      print_children "${child}" "$((depth + 1))"
     fi
   done < <(ps -ax -o pid=,ppid=,stat=,command=)
 }
