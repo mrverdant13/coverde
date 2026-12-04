@@ -1538,7 +1538,11 @@ transformations:
           },
         );
       });
+    });
+  });
 
+  group('$TransformCommand', () {
+    group('run', () {
       test(
         'concurrent transforms block on the output lock before appending',
         () async {
@@ -1604,17 +1608,16 @@ transformations:
           final guard = await File(outputPath).open(mode: FileMode.writeOnly);
           await guard.lock(FileLock.blockingExclusive);
           try {
-            handles.addAll(
-              await Future.wait([
-                for (final command in prepared.commands)
-                  _startMerge(
-                    program: program,
-                    root: root,
-                    command: command,
-                    outputPath: outputPath,
-                  ),
-              ]),
-            );
+            await Future.wait([
+              for (final command in prepared.commands)
+                _startMerge(
+                  program: program,
+                  root: root,
+                  command: command,
+                  outputPath: outputPath,
+                  handles: handles,
+                ),
+            ]);
             final finished = await _mergeFinishedWithin(
               handles,
               _mergeHoldFor(soloWatch.elapsed),
@@ -1871,6 +1874,7 @@ Future<_MergeHandle> _startMerge({
   required Directory root,
   required _MergeCommand command,
   required String outputPath,
+  required List<_MergeHandle> handles,
 }) async {
   final process = await Process.start(
     program,
@@ -1881,11 +1885,13 @@ Future<_MergeHandle> _startMerge({
     ),
     workingDirectory: root.path,
   );
-  return (
+  final handle = (
     process: process,
     stdout: process.stdout.transform(utf8.decoder).join(),
     stderr: process.stderr.transform(utf8.decoder).join(),
   );
+  handles.add(handle);
+  return handle;
 }
 
 // Four times one solo run, from 2s to 20s. An unlocked run finishes inside it.
