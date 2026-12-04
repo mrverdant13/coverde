@@ -1438,29 +1438,53 @@ transformations:
         );
         addTearDown(() => directory.deleteSync(recursive: true));
         final inputPath = p.join(directory.path, 'in.info');
-        File(inputPath)
+        final inputFile = File(inputPath)
           ..createSync()
           ..writeAsStringSync(
             'SF:lib/foo.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record',
           );
         final outputPath = p.join(directory.path, 'out.info');
-        Directory(outputPath).createSync();
 
-        await expectLater(
-          cmdRunner.run([
-            'transform',
-            '--${TransformCommand.inputOption}',
-            inputPath,
-            '--${TransformCommand.outputOption}',
-            outputPath,
-          ]),
-          throwsA(
-            isA<CoverdeTransformFileWriteFailure>().having(
-              (e) => e.filePath,
-              'filePath',
+        await IOOverrides.runZoned(
+          () async {
+            Future<void> action() => cmdRunner.run([
+              'transform',
+              '--${TransformCommand.inputOption}',
+              inputPath,
+              '--${TransformCommand.outputOption}',
               outputPath,
-            ),
-          ),
+            ]);
+
+            expect(
+              action,
+              throwsA(
+                isA<CoverdeTransformFileWriteFailure>().having(
+                  (e) => e.filePath,
+                  'filePath',
+                  outputPath,
+                ),
+              ),
+            );
+          },
+          getCurrentDirectory: () => directory,
+          createFile: (filePath) {
+            if (p.basename(filePath) == 'in.info') return inputFile;
+            if (p.basename(filePath) == 'out.info') {
+              return _TransformTestFile(
+                path: filePath,
+                open: () => Future<RandomAccessFile>.error(
+                  FileSystemException('Fake file write error', filePath),
+                ),
+              );
+            }
+            // The SF path is the source path. This test does not open it.
+            if (filePath.contains('foo.dart')) {
+              return _TransformTestFile(path: filePath);
+            }
+            throw UnsupportedError(
+              'This file $filePath should not be opened in this test',
+            );
+          },
         );
       });
 

@@ -5,7 +5,6 @@ import 'package:coverde/src/features/coverde_config/coverde_config.dart';
 import 'package:coverde/src/features/transformations/transformations.dart';
 import 'package:coverde/src/utils/path.dart';
 import 'package:coverde/src/utils/stage_log.dart';
-import 'package:coverde/src/utils/trace_publish.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:universal_io/io.dart';
@@ -255,16 +254,38 @@ Presets can be defined in $_configFileName under the `transformations` key.
     }
     final finalContent = acceptedRawData.join('\n');
 
-    // Rename a finished temp file onto the destination. Several processes,
-    // such as a Ripple or Melos run with concurrency above one, can append
-    // to that destination. The lock is outside this directory and is dropped
-    // when the process exits.
+    final mode = shouldOverride ? 'write' : 'append';
+    RandomAccessFile? raf;
     try {
-      publishTrace(
-        destination: destination,
-        addition: finalContent,
-        override: shouldOverride,
+      logCoverdeStage('transform: opening $destinationPath mode=$mode');
+      raf = await destination.open(
+        mode: shouldOverride ? FileMode.writeOnly : FileMode.append,
       );
+      logCoverdeStage('transform: locking $destinationPath');
+      await raf.lock(FileLock.blockingExclusive);
+      logCoverdeStage('transform: locked $destinationPath');
+      if (shouldOverride) {
+        logCoverdeStage('transform: truncating $destinationPath');
+        await raf.truncate(0);
+        logCoverdeStage('transform: truncated $destinationPath');
+      } else {
+        logCoverdeStage('transform: reading length of $destinationPath');
+        final length = await raf.length();
+        logCoverdeStage('transform: length of $destinationPath is $length');
+        await raf.setPosition(length);
+        logCoverdeStage('transform: positioned $destinationPath at $length');
+        if (length > 0) {
+          logCoverdeStage('transform: writing separator to $destinationPath');
+          await raf.writeString('\n');
+        }
+      }
+      logCoverdeStage(
+        'transform: writing ${finalContent.length} chars to $destinationPath',
+      );
+      await raf.writeString(finalContent);
+      logCoverdeStage('transform: flushing $destinationPath');
+      await raf.flush();
+      logCoverdeStage('transform: flushed $destinationPath');
     } on FileSystemException catch (exception, stackTrace) {
       Error.throwWithStackTrace(
         CoverdeTransformFileWriteFailure.fromFileSystemException(
@@ -273,6 +294,16 @@ Presets can be defined in $_configFileName under the `transformations` key.
         ),
         stackTrace,
       );
+    } finally {
+      final openFile = raf;
+      if (openFile != null) {
+        logCoverdeStage('transform: unlocking $destinationPath');
+        await openFile.unlock();
+        logCoverdeStage('transform: unlocked $destinationPath');
+        logCoverdeStage('transform: closing $destinationPath');
+        await openFile.close();
+        logCoverdeStage('transform: closed $destinationPath');
+      }
     }
     logCoverdeStage('transform: done');
   }
