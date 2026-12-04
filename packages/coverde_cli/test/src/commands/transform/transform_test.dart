@@ -1642,7 +1642,9 @@ transformations:
                   '${details.join('\n')}',
                 );
               }
-              final openPids = await _pidsWithOutputOpen(childPids, outputPath);
+              final openPids = Platform.isLinux
+                  ? _linuxPidsWithFile(childPids, outputPath)
+                  : await _pidsWithOutputOpen(childPids, outputPath);
               if (childPids.every(openPids.contains)) break;
               if (wait.elapsed >= budget) {
                 fail(
@@ -1929,9 +1931,6 @@ Duration _mergeHoldFor(Duration solo) {
 }
 
 Future<Set<int>> _pidsWithOutputOpen(Set<int> pids, String outputPath) {
-  if (Platform.isLinux) {
-    return Future.value(_linuxPidsWithFile(pids, outputPath));
-  }
   if (Platform.isWindows) return _windowsPidsWithFile(pids, outputPath);
   return _macPidsWithFile(pids, outputPath);
 }
