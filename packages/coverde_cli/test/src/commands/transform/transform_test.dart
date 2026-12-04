@@ -1604,9 +1604,10 @@ transformations:
             reason: _mergeOutput(solo.stdout, solo.stderr),
           );
 
-          // Longer than one solo run: an unlocked transform would have written.
+          // Empty is proof only after every child has the output file open.
           final guard = await File(outputPath).open(mode: FileMode.writeOnly);
           await guard.lock(FileLock.blockingExclusive);
+          final exitedPids = <int>{};
           try {
             await Future.wait([
               for (final command in prepared.commands)
@@ -1616,22 +1617,40 @@ transformations:
                   command: command,
                   outputPath: outputPath,
                   handles: handles,
+                  exitedPids: exitedPids,
                 ),
             ]);
-            final finished = await _mergeFinishedWithin(
-              handles,
-              _mergeHoldFor(soloWatch.elapsed),
-            );
-            // Same handle as the lock. A second open would drop it.
-            final length = await guard.length();
-            if (finished.isNotEmpty || length != 0) {
-              final details = await Future.wait(finished.map(_describeMerge));
-              fail(
-                'A transform wrote or finished while the output lock was '
-                'held.\n'
-                'File length: $length.\n'
-                '${details.map((detail) => detail.text).join('\n')}',
-              );
+            final childPids = handles
+                .map((handle) => handle.process.pid)
+                .toSet();
+            final budget = _mergeHoldFor(soloWatch.elapsed);
+            final wait = Stopwatch()..start();
+            while (true) {
+              // Same handle as the lock. A second open would drop it.
+              final length = await guard.length();
+              if (exitedPids.isNotEmpty || length != 0) {
+                final details = [
+                  for (final handle in handles)
+                    if (exitedPids.contains(handle.process.pid))
+                      (await _describeMerge(handle)).text,
+                ];
+                fail(
+                  'A transform wrote or finished while the output lock was '
+                  'held.\n'
+                  'File length: $length.\n'
+                  '${details.join('\n')}',
+                );
+              }
+              final openPids = await _pidsWithOutputOpen(childPids, outputPath);
+              if (childPids.every(openPids.contains)) break;
+              if (wait.elapsed >= budget) {
+                fail(
+                  'A transform did not open the output file while the lock '
+                  'was held.\n'
+                  'Open: ${openPids.length} of ${childPids.length}.',
+                );
+              }
+              await Future<void>.delayed(const Duration(milliseconds: 100));
             }
           } finally {
             await guard.unlock();
@@ -1875,6 +1894,7 @@ Future<_MergeHandle> _startMerge({
   required _MergeCommand command,
   required String outputPath,
   required List<_MergeHandle> handles,
+  required Set<int> exitedPids,
 }) async {
   final process = await Process.start(
     program,
@@ -1885,6 +1905,7 @@ Future<_MergeHandle> _startMerge({
     ),
     workingDirectory: root.path,
   );
+  unawaited(process.exitCode.then((_) => exitedPids.add(process.pid)));
   final handle = (
     process: process,
     stdout: process.stdout.transform(utf8.decoder).join(),
@@ -1894,31 +1915,183 @@ Future<_MergeHandle> _startMerge({
   return handle;
 }
 
-// Four times one solo run, from 2s to 20s. An unlocked run finishes inside it.
+// How long a child may take to open the output file.
 Duration _mergeHoldFor(Duration solo) {
   final scaled = solo * 4;
-  if (scaled < const Duration(seconds: 2)) {
-    return const Duration(seconds: 2);
+  if (scaled < const Duration(seconds: 15)) {
+    return const Duration(seconds: 15);
   }
-  if (scaled > const Duration(seconds: 20)) {
-    return const Duration(seconds: 20);
+  if (scaled > const Duration(seconds: 30)) {
+    return const Duration(seconds: 30);
   }
   return scaled;
 }
 
-Future<List<_MergeHandle>> _mergeFinishedWithin(
-  List<_MergeHandle> handles,
-  Duration budget,
-) async {
-  final finished = <_MergeHandle>[];
-  await Future.wait([
-    for (final handle in handles)
-      handle.process.exitCode.timeout(budget, onTimeout: () => -1).then((code) {
-        if (code != -1) finished.add(handle);
-      }),
-  ]);
-  return finished;
+Future<Set<int>> _pidsWithOutputOpen(Set<int> pids, String outputPath) {
+  if (Platform.isLinux) {
+    return Future.value(_linuxPidsWithFile(pids, outputPath));
+  }
+  if (Platform.isWindows) return _windowsPidsWithFile(pids, outputPath);
+  return _macPidsWithFile(pids, outputPath);
 }
+
+Set<int> _linuxPidsWithFile(Set<int> pids, String outputPath) {
+  final resolved = _resolvedPath(outputPath);
+  final found = <int>{};
+  for (final pid in pids) {
+    final fdDir = Directory('/proc/$pid/fd');
+    if (!fdDir.existsSync()) continue;
+    for (final entry in fdDir.listSync()) {
+      String target;
+      try {
+        target = Link(entry.path).targetSync();
+      } on FileSystemException {
+        continue;
+      }
+      if (_sameOpenPath(target, outputPath, resolved)) {
+        found.add(pid);
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+Future<Set<int>> _macPidsWithFile(Set<int> pids, String outputPath) async {
+  final result = await Process.run('/usr/sbin/lsof', [
+    '-n',
+    '-P',
+    '-p',
+    pids.join(','),
+    '-Fn',
+  ]);
+  return _pidsFromLsof(result.stdout.toString(), pids, outputPath);
+}
+
+Set<int> _pidsFromLsof(String stdout, Set<int> pids, String outputPath) {
+  final resolved = _resolvedPath(outputPath);
+  final found = <int>{};
+  int? pid;
+  for (final line in stdout.split('\n')) {
+    if (line.startsWith('p')) {
+      pid = int.tryParse(line.substring(1));
+      continue;
+    }
+    if (pid == null || !line.startsWith('n') || !pids.contains(pid)) continue;
+    if (_sameOpenPath(line.substring(1), outputPath, resolved)) {
+      found.add(pid);
+    }
+  }
+  return found;
+}
+
+Future<Set<int>> _windowsPidsWithFile(Set<int> pids, String outputPath) async {
+  final script = File(p.join(p.dirname(outputPath), 'who_has_file.ps1'));
+  if (!script.existsSync()) script.writeAsStringSync(_whoHasFilePs1);
+  final result = await Process.run('powershell', [
+    '-NoProfile',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    script.path,
+    outputPath,
+  ]);
+  if (result.exitCode != 0) {
+    fail(
+      'Could not list processes that have the output file open.\n'
+      '${_mergeOutput(result.stdout, result.stderr)}',
+    );
+  }
+  final found = <int>{};
+  for (final line in result.stdout.toString().split('\n')) {
+    final pid = int.tryParse(line.trim());
+    if (pid != null && pids.contains(pid)) found.add(pid);
+  }
+  return found;
+}
+
+String _resolvedPath(String path) {
+  try {
+    return File(path).resolveSymbolicLinksSync();
+  } on FileSystemException {
+    return p.normalize(path);
+  }
+}
+
+bool _sameOpenPath(String candidate, String outputPath, String resolvedOutput) {
+  final normalized = p.normalize(candidate);
+  if (normalized == p.normalize(outputPath) || normalized == resolvedOutput) {
+    return true;
+  }
+  try {
+    return File(candidate).resolveSymbolicLinksSync() == resolvedOutput;
+  } on FileSystemException {
+    return false;
+  }
+}
+
+const _whoHasFilePs1 = r'''
+param([Parameter(Mandatory = $true)][string]$Path)
+$source = @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class WhoHasFile {
+  [StructLayout(LayoutKind.Sequential)]
+  struct UniqueProcess {
+    public int ProcessId;
+    public System.Runtime.InteropServices.ComTypes.FILETIME Start;
+  }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct ProcessInfo {
+    public UniqueProcess Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+    public string AppName;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+    public string Service;
+    public int AppType;
+    public uint AppStatus;
+    public uint SessionId;
+    [MarshalAs(UnmanagedType.Bool)]
+    public bool Restartable;
+  }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+  static extern int RmStartSession(out uint handle, int flags, StringBuilder key);
+  [DllImport("rstrtmgr.dll")]
+  static extern int RmEndSession(uint handle);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+  static extern int RmRegisterResources(uint handle, uint fileCount, string[] files, uint appCount, IntPtr apps, uint serviceCount, string[] services);
+  [DllImport("rstrtmgr.dll")]
+  static extern int RmGetList(uint handle, out uint needed, ref uint count, [In, Out] ProcessInfo[] infos, ref uint reasons);
+  public static string Pids(string path) {
+    var key = new StringBuilder(64);
+    uint handle;
+    if (RmStartSession(out handle, 0, key) != 0) return "";
+    try {
+      if (RmRegisterResources(handle, 1, new[] { path }, 0, IntPtr.Zero, 0, null) != 0) return "";
+      uint needed;
+      uint count = 1;
+      uint reasons = 0;
+      var infos = new ProcessInfo[1];
+      var rc = RmGetList(handle, out needed, ref count, infos, ref reasons);
+      if (rc == 234) {
+        infos = new ProcessInfo[needed];
+        count = needed;
+        rc = RmGetList(handle, out needed, ref count, infos, ref reasons);
+      }
+      if (rc != 0) return "";
+      var ids = new string[count];
+      for (var i = 0; i < count; i++) ids[i] = infos[i].Process.ProcessId.ToString();
+      return string.Join("\n", ids);
+    } finally {
+      RmEndSession(handle);
+    }
+  }
+}
+"@
+Add-Type -TypeDefinition $source -Language CSharp
+[WhoHasFile]::Pids($Path)
+''';
 
 Future<({int exitCode, String text})> _describeMerge(
   _MergeHandle handle,
