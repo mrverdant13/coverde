@@ -86,7 +86,9 @@ jobs:
 
   test:
     name: Test implementation
-    needs: src-gen
+    needs:
+      - src-gen
+      - min-conditions
     runs-on: ${{ matrix.os }}
     env:
       PRESET_OPTIONS: ${{ github.event_name == 'pull_request' && '--preset ci-pr' || '' }}
@@ -131,9 +133,14 @@ jobs:
           kill "${watch_pid}" 2>/dev/null || true
           wait "${watch_pid}" 2>/dev/null || true
           exit "${status}"
+      # Codecov is the only consumer of this trace, and that job runs only when
+      # publish_coverage is true.
       - name: Update coverage trace file as artifact
         uses: actions/upload-artifact@v7
-        if: matrix.os == 'ubuntu-latest' && hashFiles('coverage/merged.lcov.info') != ''
+        if: >-
+          needs.min-conditions.outputs.publish_coverage == 'true' &&
+          matrix.os == 'ubuntu-latest' &&
+          hashFiles('coverage/merged.lcov.info') != ''
         with:
           name: merged.lcov.info
           path: ./coverage/merged.lcov.info
