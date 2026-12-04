@@ -76,7 +76,36 @@ if [ "${#found[@]}" -eq 0 ]; then
   exit 0
 fi
 
+# Prints processes started by [parent], and their children, up to 4 levels.
+child_lines=0
+print_children() {
+  local parent="$1"
+  local depth="$2"
+  if [ "${depth}" -gt 4 ]; then
+    return
+  fi
+  while IFS= read -r line; do
+    read -r cpid ppid stat rest <<< "${line}"
+    case "${cpid}" in
+      ''|*[!0-9]*)
+        continue
+        ;;
+    esac
+    if [ "${ppid}" = "${parent}" ]; then
+      child_lines=$((child_lines + 1))
+      echo "coverde stage watch: child ${cpid} parent ${parent} ${stat} ${rest}"
+      print_children "${cpid}" "$((depth + 1))"
+    fi
+  done < <(ps -ax -o pid=,ppid=,stat=,command=)
+}
+
 for pid in "${found[@]}"; do
+  child_lines=0
+  echo "coverde stage watch: children of ${pid}"
+  print_children "${pid}" 0
+  if [ "${child_lines}" -eq 0 ]; then
+    echo "coverde stage watch: pid ${pid} has no child"
+  fi
   sample_pid "${pid}"
 done
 for pid in "${found[@]}"; do
