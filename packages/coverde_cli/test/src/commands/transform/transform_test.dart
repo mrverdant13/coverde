@@ -1538,6 +1538,124 @@ transformations:
           },
         );
       });
+
+      test(
+        'concurrent transforms block on the output lock before appending',
+        () async {
+          // coverage.merge appends one transform per package into one trace.
+          final root = Directory.systemTemp.createTempSync(
+            'coverde-transform-lock-',
+          );
+          final handles = <_MergeHandle>[];
+          addTearDown(() async {
+            for (final handle in handles) {
+              handle.process.kill();
+            }
+            for (final handle in handles) {
+              try {
+                await handle.process.exitCode.timeout(
+                  const Duration(seconds: 5),
+                );
+              } on TimeoutException {
+                // The process was killed and did not report an exit code.
+              }
+            }
+            if (root.existsSync()) root.deleteSync(recursive: true);
+          });
+
+          final script = _coverdeScript();
+          final prepared = _prepareMerge(root);
+          final outputPath = p.join(root.path, 'merged.lcov.info');
+          final program = p.join(
+            root.path,
+            Platform.isWindows ? 'coverde.exe' : 'coverde',
+          );
+          final compile = await Process.run(Platform.resolvedExecutable, [
+            'compile',
+            'exe',
+            script,
+            '-o',
+            program,
+          ], workingDirectory: p.dirname(p.dirname(script)));
+          expect(
+            compile.exitCode,
+            0,
+            reason: _mergeOutput(compile.stdout, compile.stderr),
+          );
+
+          final soloWatch = Stopwatch()..start();
+          final solo = await Process.run(
+            program,
+            _mergeArgs(
+              input: prepared.commands.first.input,
+              output: p.join(root.path, 'warmup.lcov.info'),
+              transformations: prepared.commands.first.transformations,
+            ),
+            workingDirectory: root.path,
+          );
+          soloWatch.stop();
+          expect(
+            solo.exitCode,
+            0,
+            reason: _mergeOutput(solo.stdout, solo.stderr),
+          );
+
+          // Longer than one solo run: an unlocked transform would have written.
+          final guard = await File(outputPath).open(mode: FileMode.writeOnly);
+          await guard.lock(FileLock.blockingExclusive);
+          try {
+            handles.addAll(
+              await Future.wait([
+                for (final command in prepared.commands)
+                  _startMerge(
+                    program: program,
+                    root: root,
+                    command: command,
+                    outputPath: outputPath,
+                  ),
+              ]),
+            );
+            final finished = await _mergeFinishedWithin(
+              handles,
+              _mergeHoldFor(soloWatch.elapsed),
+            );
+            // Same handle as the lock. A second open would drop it.
+            final length = await guard.length();
+            if (finished.isNotEmpty || length != 0) {
+              final details = await Future.wait(finished.map(_describeMerge));
+              fail(
+                'A transform wrote or finished while the output lock was '
+                'held.\n'
+                'File length: $length.\n'
+                '${details.map((detail) => detail.text).join('\n')}',
+              );
+            }
+          } finally {
+            await guard.unlock();
+            await guard.close();
+          }
+
+          final results = await Future.wait(handles.map(_describeMerge));
+          for (final result in results) {
+            expect(result.exitCode, 0, reason: result.text);
+          }
+
+          final merged = File(outputPath).readAsStringSync();
+          final CoverageDocument document;
+          try {
+            document = CoverageDocument.parse(merged);
+          } on CoverageTraceFormatFailure catch (failure) {
+            fail('${failure.readableMessage}\n$merged');
+          }
+          expect({
+            for (final file in document.files)
+              file.path: [
+                for (final line in file.lines) (line.number, line.hits),
+              ],
+          }, prepared.expected);
+        },
+        timeout: const Timeout(Duration(minutes: 3)),
+      );
     });
   });
 }
@@ -1602,4 +1720,232 @@ final class _TransformTestFile extends Fake implements File {
     if (cb != null) return cb();
     return path;
   }
+}
+
+typedef _MergeCommand = ({String input, List<String> transformations});
+
+typedef _MergeHandle = ({
+  Process process,
+  Future<String> stdout,
+  Future<String> stderr,
+});
+
+typedef _MergePrepared = ({
+  List<_MergeCommand> commands,
+  Map<String, List<(int, int)>> expected,
+});
+
+_MergePrepared _prepareMerge(Directory root) {
+  final commands = <_MergeCommand>[];
+  final expected = <String, List<(int, int)>>{};
+  final rootPath = root.path;
+
+  void add({
+    required String input,
+    required List<String> transformations,
+    required String relativeTo,
+    required List<({String path, List<int> hits, bool kept})> records,
+  }) {
+    final file = File(p.join(rootPath, input));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
+      [
+        for (final record in records) _mergeRecord(record.path, record.hits),
+      ].join('\n'),
+    );
+    commands.add((input: file.path, transformations: transformations));
+    for (final record in records) {
+      if (!record.kept) continue;
+      expected[p.relative(record.path, from: relativeTo)] = [
+        for (var i = 0; i < record.hits.length; i++) (i + 1, record.hits[i]),
+      ];
+    }
+  }
+
+  add(
+    input: 'one/lcov.info',
+    transformations: ['relative=$rootPath'],
+    relativeTo: rootPath,
+    records: [
+      (
+        path: p.join(rootPath, 'one', 'lib', 'alpha.dart'),
+        hits: [1, 0, 2, 0, 3],
+        kept: true,
+      ),
+      (
+        path: p.join(rootPath, 'one', 'lib', 'beta.dart'),
+        hits: [4, 4, 0, 1],
+        kept: true,
+      ),
+    ],
+  );
+  add(
+    input: 'two/lcov.info',
+    transformations: ['relative=$rootPath', 'skip-by-glob=**/*.g.dart'],
+    relativeTo: rootPath,
+    records: [
+      (
+        path: p.join(rootPath, 'two', 'lib', 'kept.dart'),
+        hits: [1, 1, 1, 0, 2, 0],
+        kept: true,
+      ),
+      (
+        path: p.join(rootPath, 'two', 'lib', 'skipped.g.dart'),
+        hits: [9, 9, 9],
+        kept: false,
+      ),
+    ],
+  );
+  add(
+    input: 'three/lcov.info',
+    transformations: ['keep-by-coverage=gte|100', 'relative=$rootPath'],
+    relativeTo: rootPath,
+    records: [
+      (
+        path: p.join(rootPath, 'three', 'lib', 'partial.dart'),
+        hits: [0, 0, 1, 0],
+        kept: false,
+      ),
+      (
+        path: p.join(rootPath, 'three', 'lib', 'full.dart'),
+        hits: [1, 1, 1, 1],
+        kept: true,
+      ),
+    ],
+  );
+  final four = p.join(rootPath, 'four');
+  add(
+    input: 'four/lcov.info',
+    transformations: ['relative=$four'],
+    relativeTo: four,
+    records: [
+      (
+        path: p.join(four, 'lib', 'gamma.dart'),
+        hits: [2, 0, 5, 1, 0, 8],
+        kept: true,
+      ),
+      (path: p.join(four, 'lib', 'delta.dart'), hits: [3, 3, 0, 7], kept: true),
+    ],
+  );
+
+  return (commands: commands, expected: expected);
+}
+
+String _mergeRecord(String sourcePath, List<int> hits) {
+  final covered = hits.where((hit) => hit > 0).length;
+  return [
+    'SF:$sourcePath',
+    for (var i = 0; i < hits.length; i++) 'DA:${i + 1},${hits[i]}',
+    'LF:${hits.length}',
+    'LH:$covered',
+    'end_of_record',
+  ].join('\n');
+}
+
+List<String> _mergeArgs({
+  required String input,
+  required String output,
+  required List<String> transformations,
+}) {
+  final updateCheck =
+      '${CoverdeCommandRunner.updateCheckOptionName}='
+      '${UpdateCheckMode.disabled.identifier}';
+  return [
+    '--$updateCheck',
+    TransformCommand().name,
+    '--${TransformCommand.inputOption}',
+    input,
+    '--${TransformCommand.outputOption}',
+    output,
+    '--${TransformCommand.modeOption}',
+    TransformCommand.modeAppend,
+    for (final step in transformations) ...[
+      '--${TransformCommand.transformationsOption}',
+      step,
+    ],
+  ];
+}
+
+Future<_MergeHandle> _startMerge({
+  required String program,
+  required Directory root,
+  required _MergeCommand command,
+  required String outputPath,
+}) async {
+  final process = await Process.start(
+    program,
+    _mergeArgs(
+      input: command.input,
+      output: outputPath,
+      transformations: command.transformations,
+    ),
+    workingDirectory: root.path,
+  );
+  return (
+    process: process,
+    stdout: process.stdout.transform(utf8.decoder).join(),
+    stderr: process.stderr.transform(utf8.decoder).join(),
+  );
+}
+
+// Four times one solo run, from 2s to 20s. An unlocked run finishes inside it.
+Duration _mergeHoldFor(Duration solo) {
+  final scaled = solo * 4;
+  if (scaled < const Duration(seconds: 2)) {
+    return const Duration(seconds: 2);
+  }
+  if (scaled > const Duration(seconds: 20)) {
+    return const Duration(seconds: 20);
+  }
+  return scaled;
+}
+
+Future<List<_MergeHandle>> _mergeFinishedWithin(
+  List<_MergeHandle> handles,
+  Duration budget,
+) async {
+  final finished = <_MergeHandle>[];
+  await Future.wait([
+    for (final handle in handles)
+      handle.process.exitCode.timeout(budget, onTimeout: () => -1).then((code) {
+        if (code != -1) finished.add(handle);
+      }),
+  ]);
+  return finished;
+}
+
+Future<({int exitCode, String text})> _describeMerge(
+  _MergeHandle handle,
+) async {
+  final exitCode = await handle.process.exitCode;
+  return (
+    exitCode: exitCode,
+    text: _mergeOutput(await handle.stdout, await handle.stderr),
+  );
+}
+
+String _mergeOutput(Object? stdout, Object? stderr) {
+  final out = stdout?.toString() ?? '';
+  final err = stderr?.toString() ?? '';
+  return [
+    if (out.isNotEmpty) out.trim(),
+    if (err.isNotEmpty) err.trim(),
+  ].join('\n');
+}
+
+String _coverdeScript() {
+  final candidates = [
+    p.join(Directory.current.path, 'bin', 'coverde.dart'),
+    p.join(
+      Directory.current.path,
+      'packages',
+      'coverde_cli',
+      'bin',
+      'coverde.dart',
+    ),
+  ];
+  for (final candidate in candidates) {
+    if (File(candidate).existsSync()) return p.normalize(candidate);
+  }
+  fail('Could not find bin/coverde.dart from ${Directory.current.path}.');
 }
