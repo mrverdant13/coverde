@@ -651,9 +651,27 @@ reports:
     type: console
     template: templates/summary.liquid
     options:
+      no-verbose:
+        default: details
+''', 'option `no-verbose` is reserved');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
       update-check:
         default: details
 ''', 'option `update-check` is reserved');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
+      no-update-check:
+        default: details
+''', 'option `no-update-check` is reserved');
       rejects('''
 reports:
   summary:

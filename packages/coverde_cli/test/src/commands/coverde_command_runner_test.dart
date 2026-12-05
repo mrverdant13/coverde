@@ -13,6 +13,33 @@ final class _MockLogger extends Mock implements Logger {}
 final class _MockPackageVersionManager extends Mock
     implements PackageVersionManager {}
 
+final class _ProbeCommand extends Command<void> {
+  _ProbeCommand(this._onRun);
+
+  final Future<void> Function() _onRun;
+
+  @override
+  String get description => 'Probe the logger level.';
+
+  @override
+  String get name => 'probe';
+
+  @override
+  Future<void> run() => _onRun();
+}
+
+CoverdeCommandRunner _levelProbe(
+  Logger logger,
+  Future<void> Function() onRun, {
+  PackageVersionManager? manager,
+}) {
+  return CoverdeCommandRunner(
+    logger: logger,
+    packageVersionManager: manager,
+    environment: const {},
+  )..addCommand(_ProbeCommand(onRun));
+}
+
 void main() {
   group('$CoverdeCommandRunner', () {
     late Logger logger;
@@ -165,6 +192,81 @@ void main() {
           verifyNever(() => logger.detail(any()));
         },
       );
+
+      test(
+        '--verbose restores a quiet logger when update checks are off',
+        () async {
+          final ownLogger = Logger(level: Level.quiet);
+          final runner = _levelProbe(ownLogger, () async {
+            expect(ownLogger.level, Level.verbose);
+          });
+
+          await runner.run([
+            '--${CoverdeCommandRunner.verboseFlagName}',
+            '--no-${CoverdeCommandRunner.updateCheckOptionName}',
+            'probe',
+          ]);
+
+          expect(ownLogger.level, Level.quiet);
+        },
+      );
+
+      test(
+        '--verbose restores a quiet logger when the command fails',
+        () async {
+          final ownLogger = Logger(level: Level.quiet);
+          final runner = _levelProbe(ownLogger, () async {
+            expect(ownLogger.level, Level.verbose);
+            throw StateError('explode');
+          });
+
+          await expectLater(
+            runner.run(['--${CoverdeCommandRunner.verboseFlagName}', 'probe']),
+            throwsA(isA<StateError>()),
+          );
+          expect(ownLogger.level, Level.quiet);
+        },
+      );
+
+      test('a later --no-verbose run stays quiet', () async {
+        final ownLogger = Logger(level: Level.quiet);
+        var expectVerbose = true;
+        final runner = _levelProbe(ownLogger, () async {
+          expect(ownLogger.level, expectVerbose ? Level.verbose : Level.quiet);
+        });
+
+        await runner.run([
+          '--${CoverdeCommandRunner.verboseFlagName}',
+          'probe',
+        ]);
+        expect(ownLogger.level, Level.quiet);
+
+        expectVerbose = false;
+        await runner.run([
+          '--no-${CoverdeCommandRunner.verboseFlagName}',
+          'probe',
+        ]);
+        expect(ownLogger.level, Level.quiet);
+      });
+
+      test('a quiet update check restores the entry level', () async {
+        final ownLogger = Logger(level: Level.warning);
+        final manager = _MockPackageVersionManager();
+        when(manager.promptUpdate).thenAnswer((_) async {
+          expect(ownLogger.level, Level.quiet);
+        });
+        final runner = _levelProbe(ownLogger, () async {
+          expect(ownLogger.level, Level.warning);
+        }, manager: manager);
+
+        await runner.run([
+          '--no-${CoverdeCommandRunner.verboseFlagName}',
+          'probe',
+        ]);
+
+        expect(ownLogger.level, Level.warning);
+        verify(manager.promptUpdate).called(1);
+      });
 
       test('an invalid ${CoverdeCommandRunner.verboseEnvironmentName} '
           'is a usage error', () {
