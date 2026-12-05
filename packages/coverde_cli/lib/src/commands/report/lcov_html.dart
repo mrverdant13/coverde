@@ -106,7 +106,9 @@ Generate the report inside $_outputHelpValue from the $_inputHelpValue trace fil
     ];
     final reportDirPath = _absolute(argResults.option(outputOption)!);
     final document = _document(tracePaths);
+    log.finest('Parsed ${tracePaths.length} trace file(s).');
     _readSources(document);
+    log.finest('Read sources.');
     await renderLcovHtmlReport(
       document: document,
       sources: const FileCoverageSourceReader(),
@@ -114,6 +116,7 @@ Generate the report inside $_outputHelpValue from the $_inputHelpValue trace fil
       medium: thresholds.medium,
       high: thresholds.high,
     );
+    log.finest('Rendered HTML report at $reportDirPath.');
 
     final reportIndexAbsPath = path.join(reportDirPath, 'index.html');
     final reportLocationMessage = StringBuffer()

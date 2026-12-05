@@ -412,7 +412,7 @@ Map<String, ReportOption> _parseOptions({
             'Report `$name` `options` keys must be non-empty strings.',
       );
     }
-    if (key == 'input' || key == 'config' || key == 'help') {
+    if (_reservedOptionNames.contains(key)) {
       throw CoverageReportDefinitionFailure(
         readableMessage: 'Report `$name` option `$key` is reserved.',
       );
@@ -529,6 +529,14 @@ bool _collapse(String name, yaml.YamlMap value) {
   }
   return collapse;
 }
+
+const _reservedOptionNames = {
+  'input',
+  'config',
+  'help',
+  'verbose',
+  'update-check',
+};
 
 final _flagNamePattern = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_-]*$');
 

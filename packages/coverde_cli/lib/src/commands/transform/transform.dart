@@ -200,6 +200,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
         configPath: coverdeConfigPath,
       ),
     );
+    log.finest('Resolved ${steps.length} transformation step(s).');
 
     if (explain) {
       _printExplain(steps);
@@ -228,6 +229,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
       );
     }
 
+    log.finest('Parsed trace ${origin.path}.');
     final acceptedRawData = _applyTransformations(document, steps);
 
     try {
@@ -258,6 +260,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
       }
       await raf.writeString(finalContent);
       await raf.flush();
+      log.finest('Wrote ${destination.path}.');
     } on FileSystemException catch (exception, stackTrace) {
       Error.throwWithStackTrace(
         CoverdeTransformFileWriteFailure.fromFileSystemException(
@@ -319,6 +322,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
 
     final flatSteps = steps.flattenedSteps;
     for (final step in flatSteps) {
+      log.finest('Apply ${step.describe}.');
       switch (step) {
         case KeepByRegexTransformation(:final regex):
           entries = entries.where((e) => regex.hasMatch(e.path)).toList();

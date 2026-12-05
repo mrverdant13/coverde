@@ -84,6 +84,7 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
       );
     }
     final coverageThreshold = _resolveCoverageThreshold(coverageThresholdStr);
+    log.finest('Resolved threshold $coverageThreshold.');
 
     if (!FileSystemEntity.isFileSync(filePath)) {
       throw CoverdeCheckTraceFileNotFoundFailure(traceFilePath: filePath);
@@ -103,6 +104,7 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
     if (document.isEmpty) {
       throw CoverdeCheckEmptyTraceFileFailure(traceFilePath: filePath);
     }
+    log.finest('Parsed trace $filePath.');
 
     logger.write(await renderCheckReport(document: document));
 
@@ -110,6 +112,7 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
     if (lineRate == null) {
       throw CoverdeCheckNoLineCoverageFailure(traceFilePath: filePath);
     }
+    log.finest('Checked line rate against $coverageThreshold.');
     if (lineRate < coverageThreshold) {
       throw CoverdeCheckCoverageBelowMinimumFailure(
         minimumCoverage: coverageThreshold,

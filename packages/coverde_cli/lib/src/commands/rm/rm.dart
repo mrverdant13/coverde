@@ -64,6 +64,7 @@ Remove a set of files and folders.''';
     if (paths.isEmpty) {
       throw CoverdeRmMissingPathsFailure(usageMessage: usageWithoutDescription);
     }
+    log.finest('Processing ${paths.length} path(s).');
     for (final elementPath in paths) {
       final elementType = FileSystemEntity.typeSync(elementPath);
 
@@ -74,6 +75,7 @@ Remove a set of files and folders.''';
           if (isDryRun) {
             logger.info('[DRY RUN] Would remove dir:  <$elementPath>');
           } else {
+            log.finest('Remove directory $elementPath.');
             try {
               Directory(elementPath).deleteSync(recursive: true);
             } on FileSystemException catch (exception, stackTrace) {
@@ -90,6 +92,7 @@ Remove a set of files and folders.''';
           if (isDryRun) {
             logger.info('[DRY RUN] Would remove file: <$elementPath>');
           } else {
+            log.finest('Remove file $elementPath.');
             try {
               File(elementPath).deleteSync();
             } on FileSystemException catch (exception, stackTrace) {

@@ -69,14 +69,17 @@ Print the coverage value of the $_inputHelpValue info files.''';
         _absolute(tracePath),
     ];
     final document = _document(tracePaths);
+    log.finest('Parsed ${tracePaths.length} trace file(s).');
     if (level == ConsoleReportLevel.lineContent) {
       _readUncoveredSources(document);
+      log.finest('Read uncovered sources.');
     }
     final report = await renderConsoleReport(
       document: document,
       sources: const _AbsoluteCoverageSourceReader(),
       level: level,
     );
+    log.finest('Rendered console report.');
     logger.write(report);
   }
 

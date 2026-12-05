@@ -642,6 +642,24 @@ reports:
     type: console
     template: templates/summary.liquid
     options:
+      verbose:
+        default: details
+''', 'option `verbose` is reserved');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
+      update-check:
+        default: details
+''', 'option `update-check` is reserved');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
       "display title":
         default: us
 ''', 'option `display title` is not a valid flag name');

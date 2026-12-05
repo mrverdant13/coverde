@@ -1,7 +1,6 @@
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/commands/report/terminal_report.dart';
-import 'package:coverde/src/entities/entities.dart';
 import 'package:coverde/src/features/reporting/failures/coverage_report_failure.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:mason_logger/mason_logger.dart';
@@ -19,13 +18,13 @@ final class _FakeCoverdeCommandRunner extends CoverdeCommandRunner {
   _FakeCoverdeCommandRunner({
     required super.logger,
     required super.packageVersionManager,
-  });
+  }) : super(environment: const {});
 
   @override
   Future<void> run(Iterable<String> args) {
     return super.run([
       ...args,
-      '''--${CoverdeCommandRunner.updateCheckOptionName}=${UpdateCheckMode.disabled.identifier}''',
+      '--no-${CoverdeCommandRunner.updateCheckOptionName}',
     ]);
   }
 }
@@ -371,8 +370,7 @@ reports:
 
       await IOOverrides.runZoned(() async {
         await cmdRunner.run([
-          '--${CoverdeCommandRunner.updateCheckOptionName}',
-          UpdateCheckMode.disabled.identifier,
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
           'report',
           'custom',
           'summary',
@@ -380,6 +378,41 @@ reports:
       }, getCurrentDirectory: () => directory);
 
       verify(() => logger.write(any(that: contains('ok')))).called(1);
+    });
+
+    test('skips an attached parent option before the command', () async {
+      final directory = _project(yaml: _consoleYaml, template: 'ok');
+      cmdRunner.argParser.addOption('marker');
+
+      await IOOverrides.runZoned(() async {
+        await cmdRunner.run(['--marker=set', 'report', 'custom', 'summary']);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write(any(that: contains('ok')))).called(1);
+    });
+
+    test('keeps the report name after a parent flag', () async {
+      final directory = _project(
+        yaml: _consoleYaml,
+        template: '{{ variables.region }}',
+      );
+      final runner = CoverdeCommandRunner(
+        logger: logger,
+        packageVersionManager: _MockPackageVersionManager(),
+        environment: const {},
+      );
+
+      await IOOverrides.runZoned(() async {
+        await runner.run([
+          'report',
+          'custom',
+          '--${CoverdeCommandRunner.verboseFlagName}',
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
+          'summary',
+        ]);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write('us')).called(1);
     });
 
     test('accepts a parent option between report and custom', () async {
@@ -391,8 +424,7 @@ reports:
       await IOOverrides.runZoned(() async {
         await cmdRunner.run([
           'report',
-          '--${CoverdeCommandRunner.updateCheckOptionName}',
-          UpdateCheckMode.disabled.identifier,
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
           'custom',
           'summary',
         ]);
@@ -409,12 +441,12 @@ reports:
       final runner = CoverdeCommandRunner(
         logger: logger,
         packageVersionManager: _MockPackageVersionManager(),
+        environment: const {},
       );
 
-      final disabled = UpdateCheckMode.disabled.identifier;
       await IOOverrides.runZoned(() async {
         await runner.run([
-          '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
           'report',
           'custom',
           '--',
@@ -430,28 +462,37 @@ reports:
         yaml: _consoleYaml,
         template: '{{ variables.region }}',
       );
-      final disabled = UpdateCheckMode.disabled.identifier;
       final valued = CoverdeCommandRunner(
         logger: logger,
         packageVersionManager: _MockPackageVersionManager(),
+        environment: const {},
       );
       valued.commands['report']!.argParser.addOption('marker', abbr: 'm');
       final helped = CoverdeCommandRunner(
         logger: logger,
         packageVersionManager: _MockPackageVersionManager(),
+        environment: const {},
       );
 
       await IOOverrides.runZoned(() async {
         await valued.run([
-          '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
           'report',
           '-m',
           'set',
           'custom',
           'summary',
         ]);
+        await valued.run([
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
+          'report',
+          '--marker',
+          'set',
+          'custom',
+          'summary',
+        ]);
         await helped.run([
-          '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
           'report',
           '-h',
           'custom',
@@ -459,7 +500,7 @@ reports:
         ]);
         expect(
           () => helped.run([
-            '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+            '--no-${CoverdeCommandRunner.updateCheckOptionName}',
             'report',
             '-x',
             'custom',
@@ -469,7 +510,7 @@ reports:
         );
         expect(
           () => helped.run([
-            '--${CoverdeCommandRunner.updateCheckOptionName}=$disabled',
+            '--no-${CoverdeCommandRunner.updateCheckOptionName}',
             'report',
             '-abc',
             'custom',
@@ -479,7 +520,7 @@ reports:
         );
       }, getCurrentDirectory: () => directory);
 
-      verify(() => logger.write('us')).called(1);
+      verify(() => logger.write('us')).called(2);
     });
 
     test('accepts an option value that starts with a dash', () async {

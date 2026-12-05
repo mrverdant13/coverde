@@ -78,9 +78,12 @@ The argument is the report name. Each option declared by that report is a flag.'
       configPath: configPath,
       name: name,
     );
-    final document = _document([
+    log.finest('Loaded report $name.');
+    final tracePaths = [
       for (final path in argResults.multiOption(inputOption)) _absolute(path),
-    ]);
+    ];
+    final document = _document(tracePaths);
+    log.finest('Parsed ${tracePaths.length} trace file(s).');
     final variables = {
       for (final option in definition.options.values)
         option.name: argResults.option(option.name)!,
@@ -107,6 +110,7 @@ The argument is the report name. Each option declared by that report is a flag.'
         thresholds: parseCoverageThresholds(rawConfig),
       ),
     );
+    log.finest('Rendered report.');
     if (destination is! ConsoleReportDestination) return;
     final output = (definition as ConsoleReportDefinition).destination;
     if (output == null) {
@@ -145,7 +149,8 @@ The argument is the report name. Each option declared by that report is a flag.'
 ///
 /// `--config` and the report name are read before the remaining flags, so
 /// either may appear first. A parent option may sit between `report` and
-/// `custom`. `--` ends the flags, and the report name may follow it.
+/// `custom`, and a parent flag may sit between `custom` and the report name.
+/// `--` ends the flags, and the report name may follow it.
 void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
   final report = runner.commands['report'];
   if (report == null) return;
@@ -242,6 +247,13 @@ void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
       continue;
     }
     if (arg.startsWith('--')) {
+      final defined =
+          _skipDefinedOption(args, index, command) ??
+          _skipDefinedOption(args, index, parent);
+      if (defined != null) {
+        index = defined;
+        continue;
+      }
       if (arg.contains('=')) {
         index++;
         continue;
@@ -264,13 +276,25 @@ bool _isAttachedInput(String arg) {
   return arg.startsWith('-i') && !arg.startsWith('--') && arg.length > 2;
 }
 
+Option? _optionFor(ArgParser parser, String name) {
+  final option = parser.options[name];
+  if (option != null) return option;
+  const prefix = 'no-';
+  if (!name.startsWith(prefix)) return null;
+  final positive = parser.options[name.substring(prefix.length)];
+  if (positive == null || !positive.isFlag || positive.negatable != true) {
+    return null;
+  }
+  return positive;
+}
+
 int? _skipDefinedOption(List<String> args, int index, ArgParser parser) {
   final arg = args[index];
   if (arg == '--' || !arg.startsWith('-')) return null;
   if (arg.startsWith('--')) {
     final equals = arg.indexOf('=');
     final name = equals == -1 ? arg.substring(2) : arg.substring(2, equals);
-    final option = parser.options[name];
+    final option = _optionFor(parser, name);
     if (option == null) return null;
     if (equals != -1 || option.isFlag) return index + 1;
     return index + 1 < args.length ? index + 2 : index + 1;

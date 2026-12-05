@@ -1105,15 +1105,15 @@ If `coverde` is installed via `dart pub global activate --source=hosted`, i.e. a
 
 This process verifies that the new release has a higher SemVer version than the current one, and that its environment constraints are met by the current Dart SDK.
 
+`--verbose` (`-v`) prints a snapshot of the current platform and the stages of the command that ran. It also prints update-check progress, warnings, and errors. Without it, the check stays quiet and the update prompt still prints when a newer version is available.
+
+`COVERDE_VERBOSE` sets that switch when the flag is omitted. `true`, `yes`, and `1` turn it on. `false`, `no`, `0`, and an empty value leave it off. Any other value is a usage error. `--verbose` and `--no-verbose` override the variable.
+
 <!-- UPDATE CHECKS -->
 `--update-check`
 
-The update check mode to use.\
-**Default value:** `enabled`\
-**Allowed values:**
-  - `disabled`: Disable the update check.
-  - `enabled`: Enable the update check with silent output, only prompting the user if an update is available, and ignoring any warnings and errors.
-  - `enabled-verbose`: Enable the update check with verbose output.
+Check pub.dev for a newer compatible version after the command. Without --verbose, only the update prompt is printed.\
+**Default value:** _Enabled_
 <!-- UPDATE CHECKS -->
 
 ---

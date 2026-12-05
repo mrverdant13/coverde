@@ -187,6 +187,7 @@ class OptimizeTestsCommand extends CoverdeCommand {
       }
     }();
     final pubspec = Pubspec.parse(pubspecRawContent);
+    log.finest('Read pubspec $pubspecFilePath.');
     final outputPath = argResults.option(outputOptionName)!;
     if (p.basenameWithoutExtension(outputPath).startsWith('.')) {
       logger.warn(
@@ -402,6 +403,7 @@ tearDown(() {
           .statement;
       testFileGroupsStatements.add(testFileGroupStatement);
     }
+    log.finest('Gathered ${testFileGroupsStatements.length} test file(s).');
     final mainFunction = coder.Method.returnsVoid(
       (b) => b
         ..name = 'main'
@@ -460,6 +462,7 @@ tearDown(() {
     }
     try {
       outputFile.writeAsStringSync(output);
+      log.finest('Wrote ${outputFile.path}.');
     } on FileSystemException catch (exception, stackTrace) {
       Error.throwWithStackTrace(
         CoverdeOptimizeTestsFileWriteFailure.fromFileSystemException(
