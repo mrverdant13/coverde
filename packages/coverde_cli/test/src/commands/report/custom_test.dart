@@ -396,6 +396,7 @@ reports:
         yaml: _consoleYaml,
         template: '{{ variables.region }}',
       );
+      when(() => logger.level).thenReturn(Level.info);
       final runner = CoverdeCommandRunner(
         logger: logger,
         packageVersionManager: _MockPackageVersionManager(),
@@ -408,6 +409,24 @@ reports:
           'custom',
           '--${CoverdeCommandRunner.verboseFlagName}',
           '--no-${CoverdeCommandRunner.updateCheckOptionName}',
+          'summary',
+        ]);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write('us')).called(1);
+    });
+
+    test('keeps the report name after --no-verbose', () async {
+      final directory = _project(
+        yaml: _consoleYaml,
+        template: '{{ variables.region }}',
+      );
+
+      await IOOverrides.runZoned(() async {
+        await cmdRunner.run([
+          'report',
+          'custom',
+          '--no-${CoverdeCommandRunner.verboseFlagName}',
           'summary',
         ]);
       }, getCurrentDirectory: () => directory);
