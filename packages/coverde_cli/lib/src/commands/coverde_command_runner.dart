@@ -96,19 +96,24 @@ class CoverdeCommandRunner extends CommandRunner<void> {
     final checksForUpdate = topLevelResults.flag(updateCheckOptionName);
     logging.hierarchicalLoggingEnabled = true;
     log.level = verbose ? logging.Level.FINEST : logging.Level.INFO;
-    // Leave the caller's level untouched when this run does not change it.
-    final originalLoggerLevel = verbose || checksForUpdate
-        ? logger.level
-        : null;
+    // Capture the level at the first change. A usage error can throw before
+    // that and must leave the caller's logger alone.
+    Level? originalLoggerLevel;
     try {
       // detail() and progress() follow mason's level. Logging already filtered.
-      if (verbose) logger.level = Level.verbose;
+      if (verbose) {
+        originalLoggerLevel = logger.level;
+        logger.level = Level.verbose;
+      }
       if (verbose && _invokesCommand(topLevelResults)) {
         _logPlatform();
       }
       await super.runCommand(topLevelResults);
       if (!checksForUpdate) return;
-      if (!verbose) logger.level = Level.quiet;
+      if (!verbose) {
+        originalLoggerLevel = logger.level;
+        logger.level = Level.quiet;
+      }
       await packageVersionManager?.promptUpdate();
     } finally {
       if (originalLoggerLevel != null) {
