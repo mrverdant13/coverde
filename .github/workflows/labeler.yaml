@@ -1,5 +1,8 @@
 # Applies type and package labels from .github/labeler.yaml.
 # pull_request_target runs on the base branch so the config is trusted.
+# Public repositories block this event unless the repository Actions policy
+# "Allow pull_request_target for PR labeler" allows it for this file only.
+# That policy is an event allowlist, so keep it scoped to this workflow.
 name: Pull Request Labeler
 
 on:
