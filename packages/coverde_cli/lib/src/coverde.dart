@@ -43,7 +43,7 @@ StreamSubscription<logging.LogRecord>? _coverdeLogSubscription;
 
 /// Prints records from the `coverde` logger through [logger].
 ///
-/// Later calls retarget the same listener.
+/// A later call keeps the listener and prints through the new [logger].
 void listenToCoverdeLog(Logger logger) {
   logging.hierarchicalLoggingEnabled = true;
   _coverdeLogSink = logger;
