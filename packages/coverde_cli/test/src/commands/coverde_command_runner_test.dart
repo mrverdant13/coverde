@@ -121,7 +121,7 @@ void main() {
         ).called(1);
         verify(
           () => logger.detail(
-            any(that: contains('coverde.remove: Visited 1 path(s).')),
+            any(that: contains('coverde.remove: Processing 1 path(s).')),
           ),
         ).called(1);
       });

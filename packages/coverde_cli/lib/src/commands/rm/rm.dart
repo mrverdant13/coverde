@@ -64,7 +64,7 @@ Remove a set of files and folders.''';
     if (paths.isEmpty) {
       throw CoverdeRmMissingPathsFailure(usageMessage: usageWithoutDescription);
     }
-    log.finest('Visited ${paths.length} path(s).');
+    log.finest('Processing ${paths.length} path(s).');
     for (final elementPath in paths) {
       final elementType = FileSystemEntity.typeSync(elementPath);
 

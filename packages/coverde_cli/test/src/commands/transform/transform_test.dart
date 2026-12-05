@@ -1881,6 +1881,7 @@ List<String> _mergeArgs({
   const updateCheck = 'no-${CoverdeCommandRunner.updateCheckOptionName}';
   return [
     '--$updateCheck',
+    '--no-${CoverdeCommandRunner.verboseFlagName}',
     TransformCommand().name,
     '--${TransformCommand.inputOption}',
     input,

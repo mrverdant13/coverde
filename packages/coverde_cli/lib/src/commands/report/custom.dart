@@ -149,7 +149,8 @@ The argument is the report name. Each option declared by that report is a flag.'
 ///
 /// `--config` and the report name are read before the remaining flags, so
 /// either may appear first. A parent option may sit between `report` and
-/// `custom`. `--` ends the flags, and the report name may follow it.
+/// `custom`, and a parent flag may sit between `custom` and the report name.
+/// `--` ends the flags, and the report name may follow it.
 void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
   final report = runner.commands['report'];
   if (report == null) return;
@@ -246,6 +247,13 @@ void installReportCustomOptions(CommandRunner<void> runner, List<String> args) {
       continue;
     }
     if (arg.startsWith('--')) {
+      final defined =
+          _skipDefinedOption(args, index, command) ??
+          _skipDefinedOption(args, index, parent);
+      if (defined != null) {
+        index = defined;
+        continue;
+      }
       if (arg.contains('=')) {
         index++;
         continue;

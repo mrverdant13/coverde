@@ -391,6 +391,30 @@ reports:
       verify(() => logger.write(any(that: contains('ok')))).called(1);
     });
 
+    test('keeps the report name after a parent flag', () async {
+      final directory = _project(
+        yaml: _consoleYaml,
+        template: '{{ variables.region }}',
+      );
+      final runner = CoverdeCommandRunner(
+        logger: logger,
+        packageVersionManager: _MockPackageVersionManager(),
+        environment: const {},
+      );
+
+      await IOOverrides.runZoned(() async {
+        await runner.run([
+          'report',
+          'custom',
+          '--${CoverdeCommandRunner.verboseFlagName}',
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
+          'summary',
+        ]);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write('us')).called(1);
+    });
+
     test('accepts a parent option between report and custom', () async {
       final directory = _project(
         yaml: _consoleYaml,
