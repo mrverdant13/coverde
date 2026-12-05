@@ -1545,7 +1545,7 @@ transformations:
   group('$TransformCommand', () {
     group('run', () {
       test(
-        'concurrent transforms block on the output lock before appending',
+        'concurrent transforms wait on the output lock, then append after release',
         () async {
           // coverage.merge appends one transform per package into one trace.
           final root = Directory.systemTemp.createTempSync(
@@ -1605,7 +1605,7 @@ transformations:
             reason: _mergeOutput(solo.stdout, solo.stderr),
           );
 
-          // Empty is proof only after every child has the output file open.
+          // Each child blocks when it opens the file. Release once all of them have.
           final guard = await File(outputPath).open(mode: FileMode.writeOnly);
           await guard.lock(FileLock.blockingExclusive);
           final exitedPids = <int>{};
