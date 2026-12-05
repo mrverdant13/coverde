@@ -16,24 +16,29 @@ Future<void> coverde({
   required String rawDartVersion,
 }) async {
   listenToCoverdeLog(logger);
-  final packageVersionManagerDependencies = PackageVersionManagerDependencies(
-    logger: logger,
-    httpClient: httpClient,
-    globalLockFilePath: globalLockFilePath,
-    baseUrl: pubApiBaseUrl,
-    rawDartVersion: rawDartVersion,
-  );
-  await CoverdeCommandRunner(
-    packageVersionManager: PackageVersionManager(
-      dependencies: packageVersionManagerDependencies,
-    ),
-    logger: logger,
-  ).run(args);
+  try {
+    final packageVersionManagerDependencies = PackageVersionManagerDependencies(
+      logger: logger,
+      httpClient: httpClient,
+      globalLockFilePath: globalLockFilePath,
+      baseUrl: pubApiBaseUrl,
+      rawDartVersion: rawDartVersion,
+    );
+    await CoverdeCommandRunner(
+      packageVersionManager: PackageVersionManager(
+        dependencies: packageVersionManagerDependencies,
+      ),
+      logger: logger,
+    ).run(args);
+  } finally {
+    await _coverdeLogSubscription?.cancel();
+    _coverdeLogSubscription = null;
+    _coverdeLogSink = null;
+  }
 }
 
 Logger? _coverdeLogSink;
 
-// The process keeps this listener until it exits.
 StreamSubscription<logging.LogRecord>? _coverdeLogSubscription;
 
 /// Prints records from the `coverde` logger through [logger].
