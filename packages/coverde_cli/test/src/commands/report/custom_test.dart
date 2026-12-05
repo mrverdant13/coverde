@@ -380,6 +380,17 @@ reports:
       verify(() => logger.write(any(that: contains('ok')))).called(1);
     });
 
+    test('skips an attached parent option before the command', () async {
+      final directory = _project(yaml: _consoleYaml, template: 'ok');
+      cmdRunner.argParser.addOption('marker');
+
+      await IOOverrides.runZoned(() async {
+        await cmdRunner.run(['--marker=set', 'report', 'custom', 'summary']);
+      }, getCurrentDirectory: () => directory);
+
+      verify(() => logger.write(any(that: contains('ok')))).called(1);
+    });
+
     test('accepts a parent option between report and custom', () async {
       final directory = _project(
         yaml: _consoleYaml,
@@ -448,6 +459,14 @@ reports:
           'custom',
           'summary',
         ]);
+        await valued.run([
+          '--no-${CoverdeCommandRunner.updateCheckOptionName}',
+          'report',
+          '--marker',
+          'set',
+          'custom',
+          'summary',
+        ]);
         await helped.run([
           '--no-${CoverdeCommandRunner.updateCheckOptionName}',
           'report',
@@ -477,7 +496,7 @@ reports:
         );
       }, getCurrentDirectory: () => directory);
 
-      verify(() => logger.write('us')).called(1);
+      verify(() => logger.write('us')).called(2);
     });
 
     test('accepts an option value that starts with a dash', () async {

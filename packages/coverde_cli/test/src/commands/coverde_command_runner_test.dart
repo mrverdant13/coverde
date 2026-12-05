@@ -2,6 +2,7 @@ import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/coverde.dart';
 import 'package:coverde/src/utils/utils.dart';
+import 'package:logging/logging.dart' as logging;
 import 'package:mason_logger/mason_logger.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
@@ -43,6 +44,18 @@ void main() {
           isA<RmCommand>(),
         ]),
       );
+    });
+
+    test('prints severe, warning, and info records', () {
+      logging.Logger('coverde')
+        ..level = logging.Level.INFO
+        ..severe('boom')
+        ..warning('careful')
+        ..info('note');
+
+      verify(() => logger.err('boom')).called(1);
+      verify(() => logger.warn('careful')).called(1);
+      verify(() => logger.info('note')).called(1);
     });
 
     group('run', () {
