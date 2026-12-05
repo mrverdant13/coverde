@@ -2,7 +2,6 @@ import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/entities/entities.dart';
 import 'package:coverde/src/features/check/render_check.dart';
 import 'package:coverde/src/features/coverde_config/coverde_config.dart';
-import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:universal_io/io.dart';
@@ -85,7 +84,7 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
       );
     }
     final coverageThreshold = _resolveCoverageThreshold(coverageThresholdStr);
-    CoverdeLog.stage('check', 'Resolved threshold $coverageThreshold.');
+    log.finest('Resolved threshold $coverageThreshold.');
 
     if (!FileSystemEntity.isFileSync(filePath)) {
       throw CoverdeCheckTraceFileNotFoundFailure(traceFilePath: filePath);
@@ -105,7 +104,7 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
     if (document.isEmpty) {
       throw CoverdeCheckEmptyTraceFileFailure(traceFilePath: filePath);
     }
-    CoverdeLog.stage('check', 'Parsed trace $filePath.');
+    log.finest('Parsed trace $filePath.');
 
     logger.write(await renderCheckReport(document: document));
 
@@ -113,7 +112,7 @@ It is either a number between 0 and 100, or the name of a `coverage` entry in co
     if (lineRate == null) {
       throw CoverdeCheckNoLineCoverageFailure(traceFilePath: filePath);
     }
-    CoverdeLog.stage('check', 'Checked line rate against $coverageThreshold.');
+    log.finest('Checked line rate against $coverageThreshold.');
     if (lineRate < coverageThreshold) {
       throw CoverdeCheckCoverageBelowMinimumFailure(
         minimumCoverage: coverageThreshold,

@@ -1,8 +1,8 @@
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
-import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:coverde/src/utils/utils.dart';
+import 'package:logging/logging.dart' as logging;
 import 'package:mason_logger/mason_logger.dart';
 import 'package:process/process.dart';
 import 'package:universal_io/io.dart';
@@ -50,6 +50,13 @@ class CoverdeCommandRunner extends CommandRunner<void> {
   /// Flag name for the platform snapshot and command stages.
   static const verboseFlagName = 'verbose';
 
+  /// Environment variable that enables [verboseFlagName] when the flag is
+  /// absent.
+  static const verboseEnvironmentName = 'COVERDE_VERBOSE';
+
+  /// Diagnostic logger for the runner. Commands log on its children.
+  final logging.Logger log = logging.Logger('coverde');
+
   /// Flag name for the update check.
   static const updateCheckOptionName = 'update-check';
 
@@ -85,13 +92,13 @@ class CoverdeCommandRunner extends CommandRunner<void> {
 
   @override
   Future<void> runCommand(ArgResults topLevelResults) async {
-    CoverdeLog.attach(logger);
     final verbose = _verbose(topLevelResults);
-    CoverdeLog.setVerbose(verbose: verbose);
+    logging.hierarchicalLoggingEnabled = true;
+    log.level = verbose ? logging.Level.FINEST : logging.Level.INFO;
     // detail() and progress() follow mason's level. Logging already filtered.
     if (verbose) logger.level = Level.verbose;
     if (verbose && _invokesCommand(topLevelResults)) {
-      CoverdeLog.logPlatform();
+      _logPlatform();
     }
     await super.runCommand(topLevelResults);
     if (!topLevelResults.flag(updateCheckOptionName)) return;
@@ -113,7 +120,7 @@ class CoverdeCommandRunner extends CommandRunner<void> {
       return results.flag(verboseFlagName);
     }
     try {
-      return CoverdeLog.verboseFromEnvironment(environment);
+      return _verboseFromEnvironment();
     } on FormatException catch (error) {
       throw UsageException(
         '$verboseEnvironmentName must be one of true, false, yes, no, 1, 0. '
@@ -121,6 +128,34 @@ class CoverdeCommandRunner extends CommandRunner<void> {
         usage,
       );
     }
+  }
+
+  bool _verboseFromEnvironment() {
+    final raw = environment[verboseEnvironmentName];
+    if (raw == null || raw.trim().isEmpty) return false;
+    return switch (raw.trim().toLowerCase()) {
+      '1' || 'true' || 'yes' => true,
+      '0' || 'false' || 'no' => false,
+      _ => throw FormatException(raw),
+    };
+  }
+
+  void _logPlatform() {
+    log.finest(
+      [
+        'executable: ${Platform.executable}',
+        'executableArguments: ${Platform.executableArguments.join(' ')}',
+        'localeName: ${Platform.localeName}',
+        'localHostname: ${Platform.localHostname}',
+        'numberOfProcessors: ${Platform.numberOfProcessors}',
+        'operatingSystem: ${Platform.operatingSystem}',
+        'operatingSystemVersion: ${Platform.operatingSystemVersion}',
+        'packageConfig: ${Platform.packageConfig}',
+        'resolvedExecutable: ${Platform.resolvedExecutable}',
+        'script: ${Platform.script}',
+        'version: ${Platform.version}',
+      ].join('\n'),
+    );
   }
 
   bool _invokesCommand(ArgResults results) {

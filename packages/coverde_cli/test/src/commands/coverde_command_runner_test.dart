@@ -1,6 +1,6 @@
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
-import 'package:coverde/src/logging/coverde_log.dart';
+import 'package:coverde/src/coverde.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:mocktail/mocktail.dart';
@@ -24,6 +24,7 @@ void main() {
       when(() => logger.level).thenReturn(Level.info);
       when(() => packageVersionManager.promptUpdate()).thenAnswer((_) async {});
       when(() => packageVersionManager.logger).thenReturn(logger);
+      listenToCoverdeLog(logger);
       cmdRunner = CoverdeCommandRunner(
         logger: logger,
         packageVersionManager: packageVersionManager,
@@ -107,59 +108,75 @@ void main() {
         ).called(1);
         verify(
           () => logger.detail(
-            any(that: contains('coverde.rm: Visited 1 path(s).')),
+            any(that: contains('coverde.remove: Visited 1 path(s).')),
           ),
         ).called(1);
       });
 
-      test('$verboseEnvironmentName enables verbose output', () async {
-        final runner = CoverdeCommandRunner(
-          logger: logger,
-          packageVersionManager: packageVersionManager,
-          environment: const {verboseEnvironmentName: 'true'},
-        );
+      test(
+        '${CoverdeCommandRunner.verboseEnvironmentName} enables verbose output',
+        () async {
+          final runner = CoverdeCommandRunner(
+            logger: logger,
+            packageVersionManager: packageVersionManager,
+            environment: const {
+              CoverdeCommandRunner.verboseEnvironmentName: 'true',
+            },
+          );
 
-        await runner.run(['--help']);
+          await runner.run(['--help']);
 
-        verify(() => logger.level = Level.verbose).called(1);
-        verifyNever(() => logger.detail(any()));
-      });
+          verify(() => logger.level = Level.verbose).called(1);
+          verifyNever(() => logger.detail(any()));
+        },
+      );
 
-      test('--no-verbose overrides $verboseEnvironmentName', () async {
-        final runner = CoverdeCommandRunner(
-          logger: logger,
-          packageVersionManager: packageVersionManager,
-          environment: const {verboseEnvironmentName: 'yes'},
-        );
+      test(
+        '--no-verbose overrides ${CoverdeCommandRunner.verboseEnvironmentName}',
+        () async {
+          final runner = CoverdeCommandRunner(
+            logger: logger,
+            packageVersionManager: packageVersionManager,
+            environment: const {
+              CoverdeCommandRunner.verboseEnvironmentName: 'yes',
+            },
+          );
 
-        await runner.run([
-          '--no-${CoverdeCommandRunner.verboseFlagName}',
-          '--help',
-        ]);
+          await runner.run([
+            '--no-${CoverdeCommandRunner.verboseFlagName}',
+            '--help',
+          ]);
 
-        verify(() => logger.level = Level.quiet).called(1);
-        verifyNever(() => logger.level = Level.verbose);
-        verifyNever(() => logger.detail(any()));
-      });
+          verify(() => logger.level = Level.quiet).called(1);
+          verifyNever(() => logger.level = Level.verbose);
+          verifyNever(() => logger.detail(any()));
+        },
+      );
 
-      test('an invalid $verboseEnvironmentName is a usage error', () {
-        final runner = CoverdeCommandRunner(
-          logger: logger,
-          packageVersionManager: packageVersionManager,
-          environment: const {verboseEnvironmentName: 'loud'},
-        );
+      test(
+        'an invalid ${CoverdeCommandRunner.verboseEnvironmentName} '
+        'is a usage error',
+        () {
+          final runner = CoverdeCommandRunner(
+            logger: logger,
+            packageVersionManager: packageVersionManager,
+            environment: const {
+              CoverdeCommandRunner.verboseEnvironmentName: 'loud',
+            },
+          );
 
-        expect(
-          () => runner.run(['--help']),
-          throwsA(
-            isA<UsageException>().having(
-              (error) => error.message,
-              'message',
-              contains('loud'),
+          expect(
+            () => runner.run(['--help']),
+            throwsA(
+              isA<UsageException>().having(
+                (error) => error.message,
+                'message',
+                contains('loud'),
+              ),
             ),
-          ),
-        );
-      });
+          );
+        },
+      );
     });
   });
 }

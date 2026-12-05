@@ -3,7 +3,6 @@ import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/entities/entities.dart';
 import 'package:coverde/src/features/console/render_console.dart';
 import 'package:coverde/src/features/reporting/reporters/coverage_source_reader.dart';
-import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as path;
@@ -70,20 +69,17 @@ Print the coverage value of the $_inputHelpValue info files.''';
         _absolute(tracePath),
     ];
     final document = _document(tracePaths);
-    CoverdeLog.stage(
-      'report.console',
-      'Parsed ${tracePaths.length} trace file(s).',
-    );
+    log.finest('Parsed ${tracePaths.length} trace file(s).');
     if (level == ConsoleReportLevel.lineContent) {
       _readUncoveredSources(document);
-      CoverdeLog.stage('report.console', 'Read uncovered sources.');
+      log.finest('Read uncovered sources.');
     }
     final report = await renderConsoleReport(
       document: document,
       sources: const _AbsoluteCoverageSourceReader(),
       level: level,
     );
-    CoverdeLog.stage('report.console', 'Rendered console report.');
+    log.finest('Rendered console report.');
     logger.write(report);
   }
 

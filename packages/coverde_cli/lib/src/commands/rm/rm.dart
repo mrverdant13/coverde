@@ -1,5 +1,4 @@
 import 'package:coverde/src/commands/commands.dart';
-import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:meta/meta.dart';
 import 'package:universal_io/io.dart';
 
@@ -65,7 +64,7 @@ Remove a set of files and folders.''';
     if (paths.isEmpty) {
       throw CoverdeRmMissingPathsFailure(usageMessage: usageWithoutDescription);
     }
-    CoverdeLog.stage('rm', 'Visited ${paths.length} path(s).');
+    log.finest('Visited ${paths.length} path(s).');
     for (final elementPath in paths) {
       final elementType = FileSystemEntity.typeSync(elementPath);
 
@@ -76,7 +75,7 @@ Remove a set of files and folders.''';
           if (isDryRun) {
             logger.info('[DRY RUN] Would remove dir:  <$elementPath>');
           } else {
-            CoverdeLog.stage('rm', 'Remove directory $elementPath.');
+            log.finest('Remove directory $elementPath.');
             try {
               Directory(elementPath).deleteSync(recursive: true);
             } on FileSystemException catch (exception, stackTrace) {
@@ -93,7 +92,7 @@ Remove a set of files and folders.''';
           if (isDryRun) {
             logger.info('[DRY RUN] Would remove file: <$elementPath>');
           } else {
-            CoverdeLog.stage('rm', 'Remove file $elementPath.');
+            log.finest('Remove file $elementPath.');
             try {
               File(elementPath).deleteSync();
             } on FileSystemException catch (exception, stackTrace) {

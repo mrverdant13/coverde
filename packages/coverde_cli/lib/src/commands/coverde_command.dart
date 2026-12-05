@@ -1,5 +1,6 @@
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
+import 'package:logging/logging.dart' as logging;
 import 'package:mason_logger/mason_logger.dart';
 import 'package:process/process.dart';
 
@@ -34,6 +35,15 @@ abstract class CoverdeCommand extends Command<void> {
 
   /// The logger for the command.
   Logger get logger => runner.logger;
+
+  /// Diagnostic logger. A child of the parent command, or of `coverde`.
+  logging.Logger get log {
+    final parentCommand = parent;
+    if (parentCommand is CoverdeCommand) {
+      return logging.Logger('${parentCommand.log.fullName}.$name');
+    }
+    return logging.Logger('coverde.$name');
+  }
 
   /// The process manager for the command.
   ProcessManager get processManager => runner.processManager;

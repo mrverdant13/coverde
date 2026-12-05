@@ -3,7 +3,6 @@ import 'package:coverde/src/entities/entities.dart';
 import 'package:coverde/src/features/comparison/models/numeric_comparison.dart';
 import 'package:coverde/src/features/coverde_config/coverde_config.dart';
 import 'package:coverde/src/features/transformations/transformations.dart';
-import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:coverde/src/utils/path.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
@@ -201,10 +200,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
         configPath: coverdeConfigPath,
       ),
     );
-    CoverdeLog.stage(
-      'transform',
-      'Resolved ${steps.length} transformation step(s).',
-    );
+    log.finest('Resolved ${steps.length} transformation step(s).');
 
     if (explain) {
       _printExplain(steps);
@@ -233,7 +229,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
       );
     }
 
-    CoverdeLog.stage('transform', 'Parsed trace ${origin.path}.');
+    log.finest('Parsed trace ${origin.path}.');
     final acceptedRawData = _applyTransformations(document, steps);
 
     try {
@@ -264,7 +260,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
       }
       await raf.writeString(finalContent);
       await raf.flush();
-      CoverdeLog.stage('transform', 'Wrote ${destination.path}.');
+      log.finest('Wrote ${destination.path}.');
     } on FileSystemException catch (exception, stackTrace) {
       Error.throwWithStackTrace(
         CoverdeTransformFileWriteFailure.fromFileSystemException(
@@ -326,7 +322,7 @@ Presets can be defined in $_configFileName under the `transformations` key.
 
     final flatSteps = steps.flattenedSteps;
     for (final step in flatSteps) {
-      CoverdeLog.stage('transform', 'Apply ${step.describe}.');
+      log.finest('Apply ${step.describe}.');
       switch (step) {
         case KeepByRegexTransformation(:final regex):
           entries = entries.where((e) => regex.hasMatch(e.path)).toList();

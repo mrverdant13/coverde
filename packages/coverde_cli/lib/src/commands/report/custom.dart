@@ -3,7 +3,6 @@ import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/commands/report/terminal_report.dart';
 import 'package:coverde/src/features/reporting/reporting.dart';
-import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:coverde/src/utils/trace_merge.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
@@ -79,15 +78,12 @@ The argument is the report name. Each option declared by that report is a flag.'
       configPath: configPath,
       name: name,
     );
-    CoverdeLog.stage('report.custom', 'Loaded report $name.');
+    log.finest('Loaded report $name.');
     final tracePaths = [
       for (final path in argResults.multiOption(inputOption)) _absolute(path),
     ];
     final document = _document(tracePaths);
-    CoverdeLog.stage(
-      'report.custom',
-      'Parsed ${tracePaths.length} trace file(s).',
-    );
+    log.finest('Parsed ${tracePaths.length} trace file(s).');
     final variables = {
       for (final option in definition.options.values)
         option.name: argResults.option(option.name)!,
@@ -114,7 +110,7 @@ The argument is the report name. Each option declared by that report is a flag.'
         thresholds: parseCoverageThresholds(rawConfig),
       ),
     );
-    CoverdeLog.stage('report.custom', 'Rendered report.');
+    log.finest('Rendered report.');
     if (destination is! ConsoleReportDestination) return;
     final output = (definition as ConsoleReportDefinition).destination;
     if (output == null) {
