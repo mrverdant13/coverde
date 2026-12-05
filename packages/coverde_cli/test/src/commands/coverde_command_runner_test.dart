@@ -153,30 +153,27 @@ void main() {
         },
       );
 
-      test(
-        'an invalid ${CoverdeCommandRunner.verboseEnvironmentName} '
-        'is a usage error',
-        () {
-          final runner = CoverdeCommandRunner(
-            logger: logger,
-            packageVersionManager: packageVersionManager,
-            environment: const {
-              CoverdeCommandRunner.verboseEnvironmentName: 'loud',
-            },
-          );
+      test('an invalid ${CoverdeCommandRunner.verboseEnvironmentName} '
+          'is a usage error', () {
+        final runner = CoverdeCommandRunner(
+          logger: logger,
+          packageVersionManager: packageVersionManager,
+          environment: const {
+            CoverdeCommandRunner.verboseEnvironmentName: 'loud',
+          },
+        );
 
-          expect(
-            () => runner.run(['--help']),
-            throwsA(
-              isA<UsageException>().having(
-                (error) => error.message,
-                'message',
-                contains('loud'),
-              ),
+        expect(
+          () => runner.run(['--help']),
+          throwsA(
+            isA<UsageException>().having(
+              (error) => error.message,
+              'message',
+              contains('loud'),
             ),
-          );
-        },
-      );
+          ),
+        );
+      });
     });
   });
 }
