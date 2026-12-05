@@ -1544,71 +1544,87 @@ transformations:
 
   group('$TransformCommand', () {
     group('run', () {
-      test(
-        'concurrent transforms wait on the output lock, then append after release',
-        () async {
-          // coverage.merge appends one transform per package into one trace.
-          final root = Directory.systemTemp.createTempSync(
-            'coverde-transform-lock-',
-          );
-          final handles = <_MergeHandle>[];
-          addTearDown(() async {
-            for (final handle in handles) {
-              handle.process.kill();
+      test('concurrent transforms wait on the output lock, '
+          'then append after release', () async {
+        // coverage.merge appends one transform per package into one trace.
+        final root = Directory.systemTemp.createTempSync(
+          'coverde-transform-lock-',
+        );
+        final handles = <_MergeHandle>[];
+        addTearDown(() async {
+          for (final handle in handles) {
+            handle.process.kill();
+          }
+          for (final handle in handles) {
+            try {
+              await handle.process.exitCode.timeout(const Duration(seconds: 5));
+            } on TimeoutException {
+              // The process was killed and did not report an exit code.
             }
-            for (final handle in handles) {
-              try {
-                await handle.process.exitCode.timeout(
-                  const Duration(seconds: 5),
-                );
-              } on TimeoutException {
-                // The process was killed and did not report an exit code.
-              }
-            }
-            if (root.existsSync()) root.deleteSync(recursive: true);
-          });
+          }
+          if (root.existsSync()) root.deleteSync(recursive: true);
+        });
 
-          final script = _coverdeScript();
-          final prepared = _prepareMerge(root);
-          final outputPath = p.join(root.path, 'merged.lcov.info');
-          final program = p.join(
-            root.path,
-            Platform.isWindows ? 'coverde.exe' : 'coverde',
-          );
-          final compile = await Process.run(Platform.resolvedExecutable, [
-            'compile',
-            'exe',
-            script,
-            '-o',
-            program,
-          ], workingDirectory: p.dirname(p.dirname(script)));
-          expect(
-            compile.exitCode,
-            0,
-            reason: _mergeOutput(compile.stdout, compile.stderr),
-          );
+        final script = _coverdeScript();
+        final prepared = _prepareMerge(root);
+        final outputPath = p.join(root.path, 'merged.lcov.info');
+        final program = p.join(
+          root.path,
+          Platform.isWindows ? 'coverde.exe' : 'coverde',
+        );
+        final compile = await Process.run(Platform.resolvedExecutable, [
+          'compile',
+          'exe',
+          script,
+          '-o',
+          program,
+        ], workingDirectory: p.dirname(p.dirname(script)));
+        expect(
+          compile.exitCode,
+          0,
+          reason: _mergeOutput(compile.stdout, compile.stderr),
+        );
 
-          final soloWatch = Stopwatch()..start();
-          final solo = await Process.run(
-            program,
-            _mergeArgs(
-              input: prepared.commands.first.input,
-              output: p.join(root.path, 'warmup.lcov.info'),
-              transformations: prepared.commands.first.transformations,
-            ),
-            workingDirectory: root.path,
-          );
-          soloWatch.stop();
-          expect(
-            solo.exitCode,
-            0,
-            reason: _mergeOutput(solo.stdout, solo.stderr),
-          );
+        final soloWatch = Stopwatch()..start();
+        final solo = await Process.run(
+          program,
+          _mergeArgs(
+            input: prepared.commands.first.input,
+            output: p.join(root.path, 'warmup.lcov.info'),
+            transformations: prepared.commands.first.transformations,
+          ),
+          workingDirectory: root.path,
+        );
+        soloWatch.stop();
+        expect(
+          solo.exitCode,
+          0,
+          reason: _mergeOutput(solo.stdout, solo.stderr),
+        );
 
-          // Each child blocks when it opens the file. Release once all of them have.
-          final guard = await File(outputPath).open(mode: FileMode.writeOnly);
+        // Each child blocks when it opens the file.
+        // Release once all of them have.
+        final guard = await File(outputPath).open(mode: FileMode.writeOnly);
+        try {
           await guard.lock(FileLock.blockingExclusive);
           final exitedPids = <int>{};
+          Future<void> failIfWrote() async {
+            // Same handle as the lock. A second open would drop it.
+            final length = await guard.length();
+            if (exitedPids.isEmpty && length == 0) return;
+            final details = [
+              for (final handle in handles)
+                if (exitedPids.contains(handle.process.pid))
+                  (await _describeMerge(handle)).text,
+            ];
+            fail(
+              'A transform wrote or finished while the output lock was '
+              'held.\n'
+              'File length: $length.\n'
+              '${details.join('\n')}',
+            );
+          }
+
           try {
             await Future.wait([
               for (final command in prepared.commands)
@@ -1627,25 +1643,15 @@ transformations:
             final budget = _mergeHoldFor(soloWatch.elapsed);
             final wait = Stopwatch()..start();
             while (true) {
-              // Same handle as the lock. A second open would drop it.
-              final length = await guard.length();
-              if (exitedPids.isNotEmpty || length != 0) {
-                final details = [
-                  for (final handle in handles)
-                    if (exitedPids.contains(handle.process.pid))
-                      (await _describeMerge(handle)).text,
-                ];
-                fail(
-                  'A transform wrote or finished while the output lock was '
-                  'held.\n'
-                  'File length: $length.\n'
-                  '${details.join('\n')}',
-                );
-              }
+              await failIfWrote();
               final openPids = Platform.isLinux
                   ? _linuxPidsWithFile(childPids, outputPath)
                   : await _pidsWithOutputOpen(childPids, outputPath);
-              if (childPids.every(openPids.contains)) break;
+              if (childPids.every(openPids.contains)) {
+                // The scan can outlive the length read above.
+                await failIfWrote();
+                break;
+              }
               if (wait.elapsed >= budget) {
                 fail(
                   'A transform did not open the output file while the lock '
@@ -1657,30 +1663,30 @@ transformations:
             }
           } finally {
             await guard.unlock();
-            await guard.close();
           }
+        } finally {
+          await guard.close();
+        }
 
-          final results = await Future.wait(handles.map(_describeMerge));
-          for (final result in results) {
-            expect(result.exitCode, 0, reason: result.text);
-          }
+        final results = await Future.wait(handles.map(_describeMerge));
+        for (final result in results) {
+          expect(result.exitCode, 0, reason: result.text);
+        }
 
-          final merged = File(outputPath).readAsStringSync();
-          final CoverageDocument document;
-          try {
-            document = CoverageDocument.parse(merged);
-          } on CoverageTraceFormatFailure catch (failure) {
-            fail('${failure.readableMessage}\n$merged');
-          }
-          expect({
-            for (final file in document.files)
-              file.path: [
-                for (final line in file.lines) (line.number, line.hits),
-              ],
-          }, prepared.expected);
-        },
-        timeout: const Timeout(Duration(minutes: 3)),
-      );
+        final merged = File(outputPath).readAsStringSync();
+        final CoverageDocument document;
+        try {
+          document = CoverageDocument.parse(merged);
+        } on CoverageTraceFormatFailure catch (failure) {
+          fail('${failure.readableMessage}\n$merged');
+        }
+        expect({
+          for (final file in document.files)
+            file.path: [
+              for (final line in file.lines) (line.number, line.hits),
+            ],
+        }, prepared.expected);
+      }, timeout: const Timeout(Duration(minutes: 3)));
     });
   });
 }
