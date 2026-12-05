@@ -6,6 +6,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:code_builder/code_builder.dart' as coder;
 import 'package:collection/collection.dart';
 import 'package:coverde/src/commands/commands.dart';
+import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
@@ -187,6 +188,7 @@ class OptimizeTestsCommand extends CoverdeCommand {
       }
     }();
     final pubspec = Pubspec.parse(pubspecRawContent);
+    CoverdeLog.stage('optimize-tests', 'Read pubspec $pubspecFilePath.');
     final outputPath = argResults.option(outputOptionName)!;
     if (p.basenameWithoutExtension(outputPath).startsWith('.')) {
       logger.warn(
@@ -402,6 +404,10 @@ tearDown(() {
           .statement;
       testFileGroupsStatements.add(testFileGroupStatement);
     }
+    CoverdeLog.stage(
+      'optimize-tests',
+      'Gathered ${testFileGroupsStatements.length} test file(s).',
+    );
     final mainFunction = coder.Method.returnsVoid(
       (b) => b
         ..name = 'main'
@@ -460,6 +466,7 @@ tearDown(() {
     }
     try {
       outputFile.writeAsStringSync(output);
+      CoverdeLog.stage('optimize-tests', 'Wrote ${outputFile.path}.');
     } on FileSystemException catch (exception, stackTrace) {
       Error.throwWithStackTrace(
         CoverdeOptimizeTestsFileWriteFailure.fromFileSystemException(

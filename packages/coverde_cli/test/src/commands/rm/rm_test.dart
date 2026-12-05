@@ -1,5 +1,4 @@
 import 'package:coverde/src/commands/commands.dart';
-import 'package:coverde/src/entities/entities.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:mocktail/mocktail.dart';
@@ -16,13 +15,13 @@ final class _FakeCoverdeCommandRunner extends CoverdeCommandRunner {
   _FakeCoverdeCommandRunner({
     required super.logger,
     required super.packageVersionManager,
-  });
+  }) : super(environment: const {});
 
   @override
   Future<void> run(Iterable<String> args) {
     return super.run([
       ...args,
-      '''--${CoverdeCommandRunner.updateCheckOptionName}=${UpdateCheckMode.disabled.identifier}''',
+      '--no-${CoverdeCommandRunner.updateCheckOptionName}',
     ]);
   }
 }

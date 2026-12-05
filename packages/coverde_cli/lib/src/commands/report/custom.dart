@@ -3,6 +3,7 @@ import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/commands/report/terminal_report.dart';
 import 'package:coverde/src/features/reporting/reporting.dart';
+import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:coverde/src/utils/trace_merge.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
@@ -78,9 +79,15 @@ The argument is the report name. Each option declared by that report is a flag.'
       configPath: configPath,
       name: name,
     );
-    final document = _document([
+    CoverdeLog.stage('report.custom', 'Loaded report $name.');
+    final tracePaths = [
       for (final path in argResults.multiOption(inputOption)) _absolute(path),
-    ]);
+    ];
+    final document = _document(tracePaths);
+    CoverdeLog.stage(
+      'report.custom',
+      'Parsed ${tracePaths.length} trace file(s).',
+    );
     final variables = {
       for (final option in definition.options.values)
         option.name: argResults.option(option.name)!,
@@ -107,6 +114,7 @@ The argument is the report name. Each option declared by that report is a flag.'
         thresholds: parseCoverageThresholds(rawConfig),
       ),
     );
+    CoverdeLog.stage('report.custom', 'Rendered report.');
     if (destination is! ConsoleReportDestination) return;
     final output = (definition as ConsoleReportDefinition).destination;
     if (output == null) {
@@ -264,13 +272,25 @@ bool _isAttachedInput(String arg) {
   return arg.startsWith('-i') && !arg.startsWith('--') && arg.length > 2;
 }
 
+Option? _optionFor(ArgParser parser, String name) {
+  final option = parser.options[name];
+  if (option != null) return option;
+  const prefix = 'no-';
+  if (!name.startsWith(prefix)) return null;
+  final positive = parser.options[name.substring(prefix.length)];
+  if (positive == null || !positive.isFlag || positive.negatable != true) {
+    return null;
+  }
+  return positive;
+}
+
 int? _skipDefinedOption(List<String> args, int index, ArgParser parser) {
   final arg = args[index];
   if (arg == '--' || !arg.startsWith('-')) return null;
   if (arg.startsWith('--')) {
     final equals = arg.indexOf('=');
     final name = equals == -1 ? arg.substring(2) : arg.substring(2, equals);
-    final option = parser.options[name];
+    final option = _optionFor(parser, name);
     if (option == null) return null;
     if (equals != -1 || option.isFlag) return index + 1;
     return index + 1 < args.length ? index + 2 : index + 1;

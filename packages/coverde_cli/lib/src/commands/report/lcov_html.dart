@@ -3,6 +3,7 @@ import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/entities/entities.dart';
 import 'package:coverde/src/features/lcov_html/render_lcov_html.dart';
 import 'package:coverde/src/features/reporting/reporters/coverage_source_reader.dart';
+import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:io/ansi.dart';
 import 'package:meta/meta.dart';
@@ -106,13 +107,22 @@ Generate the report inside $_outputHelpValue from the $_inputHelpValue trace fil
     ];
     final reportDirPath = _absolute(argResults.option(outputOption)!);
     final document = _document(tracePaths);
+    CoverdeLog.stage(
+      'report.lcov-html',
+      'Parsed ${tracePaths.length} trace file(s).',
+    );
     _readSources(document);
+    CoverdeLog.stage('report.lcov-html', 'Read sources.');
     await renderLcovHtmlReport(
       document: document,
       sources: const FileCoverageSourceReader(),
       output: Directory(reportDirPath),
       medium: thresholds.medium,
       high: thresholds.high,
+    );
+    CoverdeLog.stage(
+      'report.lcov-html',
+      'Rendered HTML report at $reportDirPath.',
     );
 
     final reportIndexAbsPath = path.join(reportDirPath, 'index.html');

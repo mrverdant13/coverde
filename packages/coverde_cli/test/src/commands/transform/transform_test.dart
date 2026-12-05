@@ -20,13 +20,13 @@ final class _FakeCoverdeCommandRunner extends CoverdeCommandRunner {
   _FakeCoverdeCommandRunner({
     required super.logger,
     required super.packageVersionManager,
-  });
+  }) : super(environment: const {});
 
   @override
   Future<void> run(Iterable<String> args) {
     return super.run([
       ...args,
-      '''--${CoverdeCommandRunner.updateCheckOptionName}=${UpdateCheckMode.disabled.identifier}''',
+      '--no-${CoverdeCommandRunner.updateCheckOptionName}',
     ]);
   }
 }
@@ -1878,9 +1878,7 @@ List<String> _mergeArgs({
   required String output,
   required List<String> transformations,
 }) {
-  final updateCheck =
-      '${CoverdeCommandRunner.updateCheckOptionName}='
-      '${UpdateCheckMode.disabled.identifier}';
+  const updateCheck = 'no-${CoverdeCommandRunner.updateCheckOptionName}';
   return [
     '--$updateCheck',
     TransformCommand().name,

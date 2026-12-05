@@ -1,10 +1,11 @@
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
-import 'package:coverde/src/entities/entities.dart';
+import 'package:coverde/src/logging/coverde_log.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:process/process.dart';
+import 'package:universal_io/io.dart';
 
 /// {@template coverde_cli.coverde_command_runner}
 /// The runner for the coverde command.
@@ -15,7 +16,9 @@ class CoverdeCommandRunner extends CommandRunner<void> {
     this.packageVersionManager,
     Logger? logger,
     ProcessManager? processManager,
+    Map<String, String>? environment,
   }) : logger = logger ?? Logger(), // coverage:ignore-line
+       environment = environment ?? Platform.environment,
        processManager = processManager ?? const LocalProcessManager(),
        super(
          packageName,
@@ -27,22 +30,34 @@ class CoverdeCommandRunner extends CommandRunner<void> {
     addCommand(TransformCommand());
     addCommand(ReportCommand());
     addCommand(RmCommand());
-    argParser.addOption(
-      updateCheckOptionName,
-      help: 'The update check mode to use.',
-      allowed: UpdateCheckMode.values.map((mode) => mode.identifier),
-      allowedHelp: {
-        for (final mode in UpdateCheckMode.values) mode.identifier: mode.help,
-      },
-      defaultsTo: UpdateCheckMode.enabled.identifier,
-    );
+    argParser
+      ..addFlag(
+        verboseFlagName,
+        abbr: 'v',
+        help:
+            'Log the platform snapshot and the stages of the command. '
+            'Also log update-check progress, warnings, and errors.',
+      )
+      ..addFlag(
+        updateCheckOptionName,
+        defaultsTo: true,
+        help:
+            'Check pub.dev for a newer compatible version after the command. '
+            'Without --$verboseFlagName, only the update prompt is printed.',
+      );
   }
 
-  /// Option name for the update check mode.
+  /// Flag name for the platform snapshot and command stages.
+  static const verboseFlagName = 'verbose';
+
+  /// Flag name for the update check.
   static const updateCheckOptionName = 'update-check';
 
   /// The logger for the command runner.
   final Logger logger;
+
+  /// The process environment. Tests pass a fixed map.
+  final Map<String, String> environment;
 
   /// The process manager for the command runner.
   final ProcessManager processManager;
@@ -70,25 +85,50 @@ class CoverdeCommandRunner extends CommandRunner<void> {
 
   @override
   Future<void> runCommand(ArgResults topLevelResults) async {
+    CoverdeLog.attach(logger);
+    final verbose = _verbose(topLevelResults);
+    CoverdeLog.setVerbose(verbose: verbose);
+    // detail() and progress() follow mason's level. Logging already filtered.
+    if (verbose) logger.level = Level.verbose;
+    if (verbose && _invokesCommand(topLevelResults)) {
+      CoverdeLog.logPlatform();
+    }
     await super.runCommand(topLevelResults);
-    final updateCheckMode = UpdateCheckMode.values.firstWhere(
-      // It is safe to look up the update check mode by identifier because the
-      // allowed values are validated by the args parser.
-      (mode) =>
-          mode.identifier == topLevelResults.option(updateCheckOptionName),
-    );
-    final temporalLoggerLevel = switch (updateCheckMode) {
-      UpdateCheckMode.disabled => null,
-      UpdateCheckMode.enabled => Level.quiet,
-      UpdateCheckMode.enabledVerbose => Level.verbose,
-    };
-    if (temporalLoggerLevel == null) return;
+    if (!topLevelResults.flag(updateCheckOptionName)) return;
+    if (verbose) {
+      await packageVersionManager?.promptUpdate();
+      return;
+    }
     final originalLoggerLevel = logger.level;
     try {
-      logger.level = temporalLoggerLevel;
+      logger.level = Level.quiet;
       await packageVersionManager?.promptUpdate();
     } finally {
       logger.level = originalLoggerLevel;
     }
+  }
+
+  bool _verbose(ArgResults results) {
+    if (results.wasParsed(verboseFlagName)) {
+      return results.flag(verboseFlagName);
+    }
+    try {
+      return CoverdeLog.verboseFromEnvironment(environment);
+    } on FormatException catch (error) {
+      throw UsageException(
+        '$verboseEnvironmentName must be one of true, false, yes, no, 1, 0. '
+        'Received "${error.message}".',
+        usage,
+      );
+    }
+  }
+
+  bool _invokesCommand(ArgResults results) {
+    if (results.flag('help')) return false;
+    final command = results.command;
+    if (command == null) {
+      return results.name != null && results.name != 'help';
+    }
+    return _invokesCommand(command);
   }
 }

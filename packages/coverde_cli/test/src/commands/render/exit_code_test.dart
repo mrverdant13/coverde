@@ -145,7 +145,7 @@ Future<ProcessResult> _render(
 }) {
   return Process.run(Platform.resolvedExecutable, [
     executable,
-    '--${CoverdeCommandRunner.updateCheckOptionName}=disabled',
+    '--no-${CoverdeCommandRunner.updateCheckOptionName}',
     'report',
     'custom',
     ?report,
