@@ -77,6 +77,7 @@ jobs:
           RELEASE_PRE: ${{ inputs.pre }}
         run: |
           set -euo pipefail
+          log="${RUNNER_TEMP}/prepare-release.log"
           dart run "${RUNNER_TEMP}/prepare-tool/tools/prepare_package_release/prepare_package_release.dart" \
             resolve \
             --cwd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}" \
@@ -87,11 +88,44 @@ jobs:
             --bumps-minor feat!,fix! \
             --bumps-patch feat,fix \
             --bumps-build docs,refactor,perf,style,test,build,chore \
-            --apply
+            --apply | tee "$log"
           (
             cd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}"
             dart run build_runner build --delete-conflicting-outputs
           )
+
+          release_version="$(sed -n 's/^release_version=//p' "$log" | tail -1)"
+          latest_tag="$(sed -n 's/^latest_tag=//p' "$log" | tail -1)"
+          updated_version="$(sed -n 's/^Updated version: //p' "$log" | tail -1)"
+          if [[ -z "$release_version" || -z "$latest_tag" || -z "$updated_version" ]]; then
+            echo "::error::Prepare tool log is missing release_version, latest_tag, or Updated version."
+            exit 1
+          fi
+          changelog="${GITHUB_WORKSPACE}/${PACKAGE_DIR}/CHANGELOG.md"
+          changelog_section="$(awk 'NR==1 && /^## / { print; next } NR>1 && /^## / { exit } { print }' "$changelog")"
+          echo "::group::Release details"
+          echo "Updated version: ${updated_version}"
+          echo "Latest tag: ${latest_tag}"
+          echo "Pre-release suffix: ${RELEASE_PRE:-<stable>}"
+          echo "Changelog:"
+          printf '%s\n' "$changelog_section"
+          echo "::endgroup::"
+          echo "::notice title=Release ${release_version}::${updated_version} from ${latest_tag}"
+          {
+            echo "### Release details"
+            echo
+            echo "- Updated version: \`${updated_version}\`"
+            echo "- Latest tag: \`${latest_tag}\`"
+            if [[ -n "${RELEASE_PRE}" ]]; then
+              echo "- Pre-release suffix: \`${RELEASE_PRE}\`"
+            else
+              echo "- Pre-release suffix: stable"
+            fi
+            echo
+            echo '```markdown'
+            printf '%s\n' "$changelog_section"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Read release version
         id: version
