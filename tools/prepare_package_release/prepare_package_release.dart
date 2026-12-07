@@ -911,7 +911,9 @@ int _changelogTypeRank(String type) {
   return index;
 }
 
-/// Groups [commits] by type. Order within a type stays as given.
+/// Groups [commits] by type. Breaking entries lead each type.
+///
+/// Within the breaking and non-breaking parts of a type, order stays as given.
 List<ConventionalCommit> _orderChangelogCommits(
   List<ConventionalCommit> commits,
 ) {
@@ -925,6 +927,11 @@ List<ConventionalCommit> _orderChangelogCommits(
       if (rankCompare != 0) {
         return rankCompare;
       }
+      final aBreaking = hasBreakingChange(a.commit);
+      final bBreaking = hasBreakingChange(b.commit);
+      if (aBreaking != bBreaking) {
+        return aBreaking ? -1 : 1;
+      }
       return a.index.compareTo(b.index);
     });
   return [for (final entry in ranked) entry.commit];
@@ -933,7 +940,8 @@ List<ConventionalCommit> _orderChangelogCommits(
 /// Builds a `## <version>` changelog section from [commits].
 ///
 /// Entries are grouped `feat`, `fix`, `test`, then `docs` with the remaining
-/// types. Returns a structured error when [commits] is empty.
+/// types. Breaking entries lead each group. Returns a structured error when
+/// [commits] is empty.
 ({String? section, String? errorMessage}) buildChangelogSection({
   required String version,
   required List<ConventionalCommit> commits,

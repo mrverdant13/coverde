@@ -1233,6 +1233,67 @@ issue_tracker: https://github.com/example/clay/issues
       );
     });
 
+    test('lists breaking entries before other entries of the same type', () {
+      ConventionalCommit entry(
+        String type,
+        String description, {
+        bool isBreakingChange = false,
+        String? body,
+      }) {
+        final bang = isBreakingChange ? '!' : '';
+        return ConventionalCommit(
+          type: type,
+          scopes: const ['coverde-cli'],
+          description: description,
+          subject: '$type$bang(coverde-cli): $description',
+          isBreakingChange: isBreakingChange,
+          body: body,
+        );
+      }
+
+      final result = buildChangelogSection(
+        version: '0.5.0-dev.1',
+        commits: [
+          entry('feat', 'add verbose output'),
+          entry('fix', 'restore the logger'),
+          entry(
+            'feat',
+            'replace the report command',
+            isBreakingChange: true,
+          ),
+          entry(
+            'feat',
+            'drop the quiet flag',
+            body: 'BREAKING CHANGE: quiet loggers stay quiet.',
+          ),
+          entry(
+            'fix',
+            'reject empty paths',
+            isBreakingChange: true,
+          ),
+          entry('refactor', 'rename the parser'),
+          entry(
+            'refactor',
+            'remove the old parser',
+            isBreakingChange: true,
+          ),
+        ],
+      );
+
+      expect(result.errorMessage, isNull);
+      expect(
+        result.section,
+        '## 0.5.0-dev.1\n\n'
+        ' - **BREAKING FEAT**: replace the report command.\n'
+        ' - **BREAKING FEAT**: drop the quiet flag.\n'
+        ' - **FEAT**: add verbose output.\n'
+        ' - **BREAKING FIX**: reject empty paths.\n'
+        ' - **FIX**: restore the logger.\n'
+        ' - **BREAKING REFACTOR**: remove the old parser.\n'
+        ' - **REFACTOR**: rename the parser.',
+      );
+    });
+
     test('returns structured error when commit list is empty', () {
       final result = buildChangelogSection(
         version: '0.0.1-dev.3',
