@@ -10,39 +10,25 @@ final _zeroMajorPolicy = AutoVersionBumpPolicy(
   major: {},
   minor: {'feat!', 'fix!'},
   patch: {'feat', 'fix'},
-  buildNumber: {
-    'docs',
-    'refactor',
-    'perf',
-    'test',
-    'build',
-    'chore',
-  },
+  buildNumber: {'docs', 'refactor', 'perf', 'style', 'test', 'build', 'chore'},
 );
 
 final _semver1Policy = AutoVersionBumpPolicy(
   major: {'feat!', 'fix!'},
   minor: {'feat'},
   patch: {'fix'},
-  buildNumber: {
-    'docs',
-    'refactor',
-    'perf',
-    'test',
-    'build',
-    'chore',
-  },
+  buildNumber: {'docs', 'refactor', 'perf', 'style', 'test', 'build', 'chore'},
 );
 
 const _zeroMajorPolicyCliArgs = <String>[
-  '--major-types',
+  '--bumps-major',
   '',
-  '--minor-types',
+  '--bumps-minor',
   'feat!,fix!',
-  '--patch-types',
+  '--bumps-patch',
   'feat,fix',
-  '--build-types',
-  'docs,refactor,perf,test,build,chore',
+  '--bumps-build',
+  'docs,refactor,perf,style,test,build,chore',
 ];
 
 AutoVersionBumpPolicy _policyFromFixture(Map<Object?, Object?> fixture) {
@@ -177,16 +163,18 @@ issue_tracker: https://github.com/example/clay/issues
       expect(context.commitBase, 'https://github.com/example/clay/commit');
     });
 
-    test('derives issue base from repository when issue_tracker is omitted',
-        () {
-      final context = buildChangelogLinkContext(
-        repository: 'https://github.com/example/clay',
-      );
+    test(
+      'derives issue base from repository when issue_tracker is omitted',
+      () {
+        final context = buildChangelogLinkContext(
+          repository: 'https://github.com/example/clay',
+        );
 
-      expect(context, isNotNull);
-      expect(context!.issueBase, 'https://github.com/example/clay/issues');
-      expect(context.commitBase, 'https://github.com/example/clay/commit');
-    });
+        expect(context, isNotNull);
+        expect(context!.issueBase, 'https://github.com/example/clay/issues');
+        expect(context.commitBase, 'https://github.com/example/clay/commit');
+      },
+    );
 
     test('returns null when no GitHub repository metadata is available', () {
       expect(buildChangelogLinkContext(), isNull);
@@ -328,9 +316,8 @@ issue_tracker: https://github.com/example/clay/issues
       _initGitRepo(tempRoot);
       final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg')
         ..createSync(recursive: true);
-      File('${packageDir.path}/pubspec.yaml').writeAsStringSync(
-        'version: 0.0.1-dev.1\n',
-      );
+      File('${packageDir.path}/pubspec.yaml')
+          .writeAsStringSync('version: 0.0.1-dev.1\n');
       File('${packageDir.path}/CHANGELOG.md')
           .writeAsStringSync('# Changelog\n');
       _gitCommitAll(tempRoot, message: 'invalid pubspec');
@@ -345,9 +332,8 @@ issue_tracker: https://github.com/example/clay/issues
       _initGitRepo(tempRoot);
       final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg')
         ..createSync(recursive: true);
-      File('${packageDir.path}/pubspec.yaml').writeAsStringSync(
-        'name: synthetic_pkg\n',
-      );
+      File('${packageDir.path}/pubspec.yaml')
+          .writeAsStringSync('name: synthetic_pkg\n');
       File('${packageDir.path}/CHANGELOG.md')
           .writeAsStringSync('# Changelog\n');
       _gitCommitAll(tempRoot, message: 'invalid pubspec');
@@ -437,10 +423,7 @@ issue_tracker: https://github.com/example/clay/issues
     });
 
     test('builds single-package glob', () {
-      expect(
-        tagGlobForFormat(format: 'v{version}', name: 'ignored'),
-        'v*',
-      );
+      expect(tagGlobForFormat(format: 'v{version}', name: 'ignored'), 'v*');
     });
   });
 
@@ -453,6 +436,32 @@ issue_tracker: https://github.com/example/clay/issues
           name: 'clay_core',
         ),
         Version.parse('0.0.1-dev.2'),
+      );
+    });
+
+    test('parses a hyphenated pre-release identifier', () {
+      final version = parseVersionFromTag(
+        tag: 'pkg-v1.2.3-rc-build.1',
+        format: '{name}-v{version}',
+        name: 'pkg',
+      );
+
+      expect(version, Version.parse('1.2.3-rc-build.1'));
+      final channels = groupReleaseChannels([
+        (tag: 'pkg-v1.2.2', version: Version.parse('1.2.2')),
+        (tag: 'pkg-v1.2.3-rc-build.1', version: version!),
+      ]);
+      expect(
+        channels.preReleases['rc-build']!.version,
+        Version.parse('1.2.3-rc-build.1'),
+      );
+      expect(
+        parseVersionFromTag(
+          tag: 'pkg-v1.2.3+exp-1',
+          format: '{name}-v{version}',
+          name: 'pkg',
+        ),
+        Version.parse('1.2.3+exp-1'),
       );
     });
 
@@ -514,7 +523,7 @@ issue_tracker: https://github.com/example/clay/issues
       _gitCreateAnnotatedTag(tempRoot, 'clay_core/0.0.1-dev.2');
       _gitCreateAnnotatedTag(tempRoot, 'clay_cli/0.0.1-dev.9');
       _gitCreateAnnotatedTag(tempRoot, 'clay_core/not-a-version');
-      _gitCreateAnnotatedTag(tempRoot, 'clay_core/0.0.1-dev.2-extra');
+      _gitCreateAnnotatedTag(tempRoot, 'clay_core/0.0.1-dev.2_extra');
 
       final result = resolveLatestTag(
         gitRoot: tempRoot,
@@ -582,10 +591,7 @@ issue_tracker: https://github.com/example/clay/issues
       expect(commit, isNotNull);
       expect(commit!.type, 'fix');
       expect(commit.scopes, ['clay_cli']);
-      expect(
-        commit.description,
-        'resolve relative paths from project root',
-      );
+      expect(commit.description, 'resolve relative paths from project root');
       expect(commit.isBreakingChange, isFalse);
     });
 
@@ -621,8 +627,9 @@ issue_tracker: https://github.com/example/clay/issues
     });
 
     test('parses unscoped conventional commit without scopes', () {
-      final commit =
-          parseConventionalCommitSubject('chore: update CI workflow');
+      final commit = parseConventionalCommitSubject(
+        'chore: update CI workflow',
+      );
 
       expect(commit, isNotNull);
       expect(commit!.type, 'chore');
@@ -649,17 +656,14 @@ issue_tracker: https://github.com/example/clay/issues
       final result = parseCommitTypes('feat,fix,docs,refactor,test,build');
 
       expect(result.errorMessage, isNull);
-      expect(
-        result.types,
-        {
-          'feat',
-          'fix',
-          'docs',
-          'refactor',
-          'test',
-          'build',
-        },
-      );
+      expect(result.types, {
+        'feat',
+        'fix',
+        'docs',
+        'refactor',
+        'test',
+        'build',
+      });
     });
 
     test('normalizes commit types case-insensitively', () {
@@ -683,11 +687,11 @@ issue_tracker: https://github.com/example/clay/issues
       expect(result.errorMessage, contains('must not be empty'));
     });
 
-    test('rejects unknown commit types', () {
-      final result = parseCommitTypes('feat,unknown,fix');
+    test('accepts commit types outside the historical vocabulary', () {
+      final result = parseCommitTypes('feat,style,fix');
 
-      expect(result.types, isNull);
-      expect(result.errorMessage, contains('Unknown commit type(s): unknown'));
+      expect(result.errorMessage, isNull);
+      expect(result.types, {'feat', 'style', 'fix'});
     });
 
     test('accepts perf as a commit type', () {
@@ -811,21 +815,14 @@ issue_tracker: https://github.com/example/clay/issues
       for (final entry in fixture['subjects'] as List) {
         final subject = (entry as Map)['subject'] as String;
         final included = entry['included'] as bool;
-        expect(
-          includedSubjects.contains(subject),
-          included,
-          reason: subject,
-        );
+        expect(includedSubjects.contains(subject), included, reason: subject);
       }
     });
   });
 
   group('parseSemverVersionText', () {
     test('parses stable, build, and prerelease versions', () {
-      expect(
-        parseSemverVersionText('0.4.1').version,
-        Version.parse('0.4.1'),
-      );
+      expect(parseSemverVersionText('0.4.1').version, Version.parse('0.4.1'));
       expect(
         parseSemverVersionText('0.4.1+1').version,
         Version.parse('0.4.1+1'),
@@ -868,34 +865,6 @@ issue_tracker: https://github.com/example/clay/issues
       );
 
       expect(hasBreakingChange(commit), isTrue);
-    });
-  });
-
-  group('parseExplicitVersionBump', () {
-    test('parses supported bump values case-insensitively', () {
-      expect(
-        parseExplicitVersionBump('build').bump,
-        ExplicitVersionBump.build,
-      );
-      expect(
-        parseExplicitVersionBump('PATCH').bump,
-        ExplicitVersionBump.patch,
-      );
-      expect(
-        parseExplicitVersionBump('Minor').bump,
-        ExplicitVersionBump.minor,
-      );
-      expect(
-        parseExplicitVersionBump('major').bump,
-        ExplicitVersionBump.major,
-      );
-    });
-
-    test('rejects unknown bump values', () {
-      final result = parseExplicitVersionBump('invalid');
-
-      expect(result.bump, isNull);
-      expect(result.errorMessage, contains('Invalid --bump value'));
     });
   });
 
@@ -987,25 +956,27 @@ issue_tracker: https://github.com/example/clay/issues
       }
     });
 
-    test('1.x breaking feat increments major when policy maps feat! to major',
-        () {
-      expect(
-        applyAutoVersionBump(
-          current: Version.parse('1.2.3'),
-          commits: const [
-            ConventionalCommit(
-              type: 'feat',
-              scopes: ['coverde-cli'],
-              description: 'drop legacy flag',
-              subject: 'feat(coverde-cli)!: drop legacy flag',
-              isBreakingChange: true,
-            ),
-          ],
-          policy: _semver1Policy,
-        ),
-        Version.parse('2.0.0'),
-      );
-    });
+    test(
+      '1.x breaking feat increments major when policy maps feat! to major',
+      () {
+        expect(
+          applyAutoVersionBump(
+            current: Version.parse('1.2.3'),
+            commits: const [
+              ConventionalCommit(
+                type: 'feat',
+                scopes: ['coverde-cli'],
+                description: 'drop legacy flag',
+                subject: 'feat(coverde-cli)!: drop legacy flag',
+                isBreakingChange: true,
+              ),
+            ],
+            policy: _semver1Policy,
+          ),
+          Version.parse('2.0.0'),
+        );
+      },
+    );
 
     test('1.x feat increments minor when policy maps feat to minor', () {
       expect(
@@ -1067,124 +1038,6 @@ issue_tracker: https://github.com/example/clay/issues
           ),
         ),
       );
-    });
-
-    test('devRelease is unimplemented', () {
-      expect(
-        () => AutoVersionBumpPolicy.devRelease(prefix: '-dev.'),
-        throwsA(isA<UnimplementedError>()),
-      );
-    });
-
-    test('devRelease factory stays registered in the executable', () {
-      expect(devReleasePolicyFactoryIsRegistered(), isTrue);
-    });
-  });
-
-  group('computeNextVersion', () {
-    final current = Version.parse('0.4.1');
-
-    test('auto mode bumps from commits', () {
-      final result = computeNextVersion(
-        currentVersion: current,
-        commits: [
-          const ConventionalCommit(
-            type: 'fix',
-            scopes: ['coverde-cli'],
-            description: 'resolve paths',
-            subject: 'fix(coverde-cli): resolve paths',
-            isBreakingChange: false,
-          ),
-        ],
-        policy: _zeroMajorPolicy,
-      );
-
-      expect(result.errorMessage, isNull);
-      expect(result.nextVersion, Version.parse('0.4.2'));
-    });
-
-    test('explicit bump override ignores commits', () {
-      final result = computeNextVersion(
-        currentVersion: current,
-        explicitBump: ExplicitVersionBump.minor,
-        commits: [
-          const ConventionalCommit(
-            type: 'fix',
-            scopes: ['coverde-cli'],
-            description: 'resolve paths',
-            subject: 'fix(coverde-cli): resolve paths',
-            isBreakingChange: false,
-          ),
-        ],
-      );
-
-      expect(result.errorMessage, isNull);
-      expect(result.nextVersion, Version.parse('0.5.0'));
-    });
-
-    test('explicit version override sets exact target', () {
-      final result = computeNextVersion(
-        currentVersion: current,
-        explicitVersionText: '0.0.1-dev.99',
-      );
-
-      expect(result.errorMessage, isNull);
-      expect(result.nextVersion, Version.parse('0.0.1-dev.99'));
-    });
-
-    test('rejects mutually exclusive bump and version overrides', () {
-      final result = computeNextVersion(
-        currentVersion: current,
-        explicitBump: ExplicitVersionBump.patch,
-        explicitVersionText: '0.0.1-dev.99',
-      );
-
-      expect(result.nextVersion, isNull);
-      expect(result.errorMessage, contains('mutually exclusive'));
-    });
-
-    test('rejects auto mode without commits', () {
-      final result = computeNextVersion(
-        currentVersion: current,
-        policy: _zeroMajorPolicy,
-      );
-
-      expect(result.nextVersion, isNull);
-      expect(result.errorMessage, contains('No conventional commits'));
-    });
-
-    test('rejects auto mode when no commit matches the policy', () {
-      final result = computeNextVersion(
-        currentVersion: current,
-        policy: AutoVersionBumpPolicy(
-          major: {},
-          minor: {'feat!'},
-          patch: {'feat'},
-          buildNumber: {},
-        ),
-        commits: [
-          const ConventionalCommit(
-            type: 'docs',
-            scopes: ['coverde-cli'],
-            description: 'update readme',
-            subject: 'docs(coverde-cli): update readme',
-            isBreakingChange: false,
-          ),
-        ],
-      );
-
-      expect(result.nextVersion, isNull);
-      expect(result.errorMessage, contains('No conventional commits'));
-    });
-
-    test('accepts a 1.x current version for explicit major', () {
-      final result = computeNextVersion(
-        currentVersion: Version.parse('1.2.3'),
-        explicitBump: ExplicitVersionBump.major,
-      );
-
-      expect(result.errorMessage, isNull);
-      expect(result.nextVersion, Version.parse('2.0.0'));
     });
   });
 
@@ -1337,10 +1190,7 @@ issue_tracker: https://github.com/example/clay/issues
           '## 0.0.1-dev.3\n\n - **FIX**: handle missing config (#43).';
 
       expect(
-        prependChangelogSection(
-          existingChangelog: existing,
-          section: section,
-        ),
+        prependChangelogSection(existingChangelog: existing, section: section),
         '## 0.0.1-dev.3\n\n - **FIX**: handle missing config (#43).\n\n'
         '## 0.0.1-dev.2\n\n - **FEAT**: previous entry.\n',
       );
@@ -1427,11 +1277,12 @@ issue_tracker: https://github.com/example/clay/issues
   });
 
   group('checkReleaseSafetyGate', () {
-    test('passes when pubspec version matches latest tag', () {
+    test('passes when pubspec version matches the stable tag', () {
       final result = checkReleaseSafetyGate(
-        currentVersion: Version.parse('0.0.1-dev.2'),
-        latestTag: 'clay_core/0.0.1-dev.2',
-        latestTagVersion: Version.parse('0.0.1-dev.2'),
+        currentVersion: Version.parse('0.0.1'),
+        stableTag: 'clay_core/0.0.1',
+        stableVersion: Version.parse('0.0.1'),
+        knownPreReleaseVersions: [Version.parse('0.0.2-dev.1')],
         tagFormat: '{name}/{version}',
         packageName: 'clay_core',
       );
@@ -1441,56 +1292,56 @@ issue_tracker: https://github.com/example/clay/issues
       expect(result.errorMessage, isNull);
     });
 
-    test('fails when pubspec is ahead of latest tag', () {
+    test('passes when pubspec version matches a pre-release head', () {
       final result = checkReleaseSafetyGate(
-        currentVersion: Version.parse('0.0.1-dev.3'),
-        latestTag: 'clay_core/0.0.1-dev.2',
-        latestTagVersion: Version.parse('0.0.1-dev.2'),
+        currentVersion: Version.parse('0.0.2-dev.1'),
+        stableTag: 'clay_core/0.0.1',
+        stableVersion: Version.parse('0.0.1'),
+        knownPreReleaseVersions: [Version.parse('0.0.2-dev.1')],
         tagFormat: '{name}/{version}',
         packageName: 'clay_core',
       );
 
-      expect(result.passed, isFalse);
-      expect(result.failure, ReleaseSafetyFailure.pubspecAheadOfTag);
-      expect(result.errorMessage, contains('ahead of latest release tag'));
-      expect(result.errorMessage, contains('clay_core/0.0.1-dev.3'));
+      expect(result.passed, isTrue);
     });
 
-    test('fails when pubspec is behind latest tag', () {
+    test('fails when pubspec is not a known release', () {
       final result = checkReleaseSafetyGate(
-        currentVersion: Version.parse('0.0.1-dev.1'),
-        latestTag: 'clay_core/0.0.1-dev.2',
-        latestTagVersion: Version.parse('0.0.1-dev.2'),
+        currentVersion: Version.parse('0.0.1-dev.3'),
+        stableTag: 'clay_core/0.0.1',
+        stableVersion: Version.parse('0.0.1'),
+        knownPreReleaseVersions: [Version.parse('0.0.2-dev.1')],
         tagFormat: '{name}/{version}',
         packageName: 'clay_core',
       );
 
       expect(result.passed, isFalse);
-      expect(result.failure, ReleaseSafetyFailure.pubspecBehindTag);
-      expect(result.errorMessage, contains('behind latest release tag'));
+      expect(result.failure, ReleaseSafetyFailure.pubspecNotAKnownRelease);
+      expect(result.errorMessage, contains('does not match'));
       expect(result.errorMessage, contains('--allow-unsafe-bump'));
     });
 
-    test('fails when no release tags exist', () {
+    test('fails when no stable release tag exists', () {
       final result = checkReleaseSafetyGate(
-        currentVersion: Version.parse('0.0.1-dev.2'),
-        latestTag: null,
-        latestTagVersion: null,
+        currentVersion: Version.parse('0.0.1'),
+        stableTag: null,
+        stableVersion: null,
+        knownPreReleaseVersions: const [],
         tagFormat: '{name}/{version}',
         packageName: 'clay_core',
       );
 
       expect(result.passed, isFalse);
       expect(result.failure, ReleaseSafetyFailure.noReleaseTag);
-      expect(result.errorMessage, contains('No release tag found'));
-      expect(result.errorMessage, contains('clay_core/0.0.1-dev.2'));
+      expect(result.errorMessage, contains('No stable release tag found'));
     });
 
-    test('allowUnsafeBump skips version equality check', () {
+    test('allowUnsafeBump skips the known-release check', () {
       final result = checkReleaseSafetyGate(
         currentVersion: Version.parse('0.0.1-dev.3'),
-        latestTag: 'clay_core/0.0.1-dev.2',
-        latestTagVersion: Version.parse('0.0.1-dev.2'),
+        stableTag: 'clay_core/0.0.1',
+        stableVersion: Version.parse('0.0.1'),
+        knownPreReleaseVersions: const [],
         tagFormat: '{name}/{version}',
         packageName: 'clay_core',
         allowUnsafeBump: true,
@@ -1501,11 +1352,12 @@ issue_tracker: https://github.com/example/clay/issues
       expect(result.errorMessage, isNull);
     });
 
-    test('allowUnsafeBump still requires an existing release tag', () {
+    test('allowUnsafeBump still requires a stable release tag', () {
       final result = checkReleaseSafetyGate(
-        currentVersion: Version.parse('0.0.1-dev.2'),
-        latestTag: null,
-        latestTagVersion: null,
+        currentVersion: Version.parse('0.0.1'),
+        stableTag: null,
+        stableVersion: null,
+        knownPreReleaseVersions: const [],
         tagFormat: '{name}/{version}',
         packageName: 'clay_core',
         allowUnsafeBump: true,
@@ -1517,7 +1369,28 @@ issue_tracker: https://github.com/example/clay/issues
   });
 
   group('resolveLatestTagWithSafetyGate', () {
-    test('passes when latest tag matches pubspec version', () {
+    test('passes when the stable tag matches the pubspec version', () {
+      _initGitRepoWithCommit(tempRoot);
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.2-dev.1');
+
+      final result = resolveLatestTagWithSafetyGate(
+        gitRoot: tempRoot,
+        tagFormat: '{name}/{version}',
+        packageName: 'synthetic_pkg',
+        currentVersion: Version.parse('0.0.2-dev.1'),
+      );
+
+      expect(result.errorMessage, isNull);
+      expect(result.latestTag, 'synthetic_pkg/0.0.1');
+      expect(result.latestTagVersion, Version.parse('0.0.1'));
+      expect(
+        result.channels!.preReleases['dev']!.version,
+        Version.parse('0.0.2-dev.1'),
+      );
+    });
+
+    test('fails when no stable tag exists for the package', () {
       _initGitRepoWithCommit(tempRoot);
       _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
 
@@ -1528,24 +1401,9 @@ issue_tracker: https://github.com/example/clay/issues
         currentVersion: Version.parse('0.0.1-dev.2'),
       );
 
-      expect(result.errorMessage, isNull);
-      expect(result.latestTag, 'synthetic_pkg/0.0.1-dev.2');
-      expect(result.latestTagVersion, Version.parse('0.0.1-dev.2'));
-    });
-
-    test('fails when no tags exist for the package', () {
-      _initGitRepoWithCommit(tempRoot);
-
-      final result = resolveLatestTagWithSafetyGate(
-        gitRoot: tempRoot,
-        tagFormat: '{name}/{version}',
-        packageName: 'synthetic_pkg',
-        currentVersion: Version.parse('0.0.1-dev.2'),
-      );
-
       expect(result.latestTag, isNull);
       expect(result.latestTagVersion, isNull);
-      expect(result.errorMessage, contains('No release tag found'));
+      expect(result.errorMessage, contains('No stable release tag found'));
     });
   });
 
@@ -1580,15 +1438,12 @@ issue_tracker: https://github.com/example/clay/issues
       );
 
       expect(result.errorMessage, isNull);
-      expect(
-        result.commits!.map((commit) => commit.subject).toList(),
-        [
-          'chore: unrelated root change',
-          'feat(synthetic_pkg): add preview command',
-          'fix(synthetic_pkg): handle missing config',
-          'feat(other_pkg): ignore me',
-        ],
-      );
+      expect(result.commits!.map((commit) => commit.subject).toList(), [
+        'chore: unrelated root change',
+        'feat(synthetic_pkg): add preview command',
+        'fix(synthetic_pkg): handle missing config',
+        'feat(other_pkg): ignore me',
+      ]);
     });
 
     test('preserves commit bodies for breaking change detection', () {
@@ -1614,10 +1469,7 @@ issue_tracker: https://github.com/example/clay/issues
         result.commits!.single.subject,
         'feat(synthetic_pkg): reshape preview API',
       );
-      expect(
-        result.commits!.single.body,
-        contains('BREAKING CHANGE'),
-      );
+      expect(result.commits!.single.body, contains('BREAKING CHANGE'));
     });
   });
 
@@ -1628,10 +1480,10 @@ issue_tracker: https://github.com/example/clay/issues
       _writePackage(
         packageDir: packageDir,
         name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
+        version: '0.0.1',
       );
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
@@ -1657,7 +1509,7 @@ issue_tracker: https://github.com/example/clay/issues
         gitRoot: tempRoot,
         tagFormat: '{name}/{version}',
         packageName: 'synthetic_pkg',
-        currentVersion: Version.parse('0.0.1-dev.2'),
+        currentVersion: Version.parse('0.0.1'),
       );
       expect(safetyResult.errorMessage, isNull);
 
@@ -1691,10 +1543,10 @@ issue_tracker: https://github.com/example/clay/issues
       _writePackage(
         packageDir: packageDir,
         name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
+        version: '0.0.1',
       );
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
@@ -1716,8 +1568,8 @@ issue_tracker: https://github.com/example/clay/issues
       expect(result.errorMessage, isNull);
       final plan = result.plan!;
       expect(plan.packageName, 'synthetic_pkg');
-      expect(plan.latestTag, 'synthetic_pkg/0.0.1-dev.2');
-      expect(plan.currentVersion, Version.parse('0.0.1-dev.2'));
+      expect(plan.latestTag, 'synthetic_pkg/0.0.1');
+      expect(plan.currentVersion, Version.parse('0.0.1'));
       expect(plan.nextVersion, Version.parse('0.0.2'));
       expect(plan.commits, hasLength(2));
       expect(plan.changelogSection, contains('## 0.0.2'));
@@ -1730,11 +1582,7 @@ issue_tracker: https://github.com/example/clay/issues
     test('filters commits by --scopes instead of the package name', () {
       _initGitRepoWithCommit(tempRoot);
       final packageDir = Directory('${tempRoot.path}/packages/coverde_cli');
-      _writePackage(
-        packageDir: packageDir,
-        name: 'coverde',
-        version: '0.4.1',
-      );
+      _writePackage(packageDir: packageDir, name: 'coverde', version: '0.4.1');
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
       _gitCreateAnnotatedTag(tempRoot, 'coverde-v0.4.1');
       _gitCommitWithFileChange(
@@ -1766,10 +1614,7 @@ issue_tracker: https://github.com/example/clay/issues
         plan.commits.single.subject,
         'feat(coverde-cli): add transform command',
       );
-      expect(
-        plan.suggestedCommitMessage,
-        'chore(coverde): release 0.4.2',
-      );
+      expect(plan.suggestedCommitMessage, 'chore(coverde): release 0.4.2');
     });
 
     test('linkifies changelog entries from pubspec repository metadata', () {
@@ -1778,13 +1623,13 @@ issue_tracker: https://github.com/example/clay/issues
       _writePackage(
         packageDir: packageDir,
         name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
+        version: '0.0.1',
         repository:
             'https://github.com/example/clay/tree/main/packages/synthetic_pkg',
         issueTracker: 'https://github.com/example/clay/issues',
       );
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
@@ -1795,7 +1640,6 @@ issue_tracker: https://github.com/example/clay/issues
         cwd: packageDir.path,
         tagFormat: '{name}/{version}',
         commitTypesInput: 'feat,fix,docs,refactor,test,build',
-        explicitBump: ExplicitVersionBump.build,
         policy: _zeroMajorPolicy,
       );
 
@@ -1803,14 +1647,170 @@ issue_tracker: https://github.com/example/clay/issues
       final plan = result.plan!;
       expect(
         plan.changelogSection,
-        contains(
-          '([#43](https://github.com/example/clay/issues/43))',
-        ),
+        contains('([#43](https://github.com/example/clay/issues/43))'),
       );
       expect(
         plan.changelogSection,
         contains('https://github.com/example/clay/commit/'),
       );
+    });
+
+    test('ignores out-of-scope commits when choosing the version', () {
+      _initGitRepoWithCommit(tempRoot);
+      final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
+      _writePackage(
+        packageDir: packageDir,
+        name: 'synthetic_pkg',
+        version: '2.2.0',
+      );
+      _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/2.2.0');
+      _gitCommitWithFileChange(
+        tempRoot,
+        fileName: 'change-1.txt',
+        message: 'feat(other_pkg)!: reshape the public API',
+      );
+      _gitCommitWithFileChange(
+        tempRoot,
+        fileName: 'change-2.txt',
+        message: 'fix(synthetic_pkg): handle missing config',
+      );
+
+      final result = buildPrepareReleasePlan(
+        cwd: packageDir.path,
+        tagFormat: '{name}/{version}',
+        commitTypesInput: 'feat,fix',
+        policy: _semver1Policy,
+      );
+
+      expect(result.errorMessage, isNull);
+      expect(result.plan!.nextVersion, Version.parse('2.2.1'));
+    });
+
+    test('fails when changelog types exclude every scoped commit', () {
+      _initGitRepoWithCommit(tempRoot);
+      final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
+      _writePackage(
+        packageDir: packageDir,
+        name: 'synthetic_pkg',
+        version: '2.2.0',
+      );
+      _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/2.2.0');
+      _gitCommitWithFileChange(
+        tempRoot,
+        fileName: 'change-1.txt',
+        message: 'fix(synthetic_pkg): handle missing config',
+      );
+
+      final result = buildPrepareReleasePlan(
+        cwd: packageDir.path,
+        tagFormat: '{name}/{version}',
+        commitTypesInput: 'feat,docs',
+        policy: _semver1Policy,
+      );
+
+      expect(result.plan, isNull);
+      expect(result.errorMessage, 'no-commits');
+    });
+
+    test('requires a scoped commit since the stable tag', () {
+      _initGitRepoWithCommit(tempRoot);
+      final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
+      _writePackage(
+        packageDir: packageDir,
+        name: 'synthetic_pkg',
+        version: '0.0.1',
+      );
+      _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
+
+      final result = buildPrepareReleasePlan(
+        cwd: packageDir.path,
+        tagFormat: '{name}/{version}',
+        commitTypesInput: 'feat,fix',
+        policy: _zeroMajorPolicy,
+      );
+
+      expect(result.plan, isNull);
+      expect(result.errorMessage, contains('synthetic_pkg/0.0.1'));
+    });
+
+    test('requires a scoped commit since the selected suffix tag', () {
+      _initGitRepoWithCommit(tempRoot);
+      final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
+      _writePackage(
+        packageDir: packageDir,
+        name: 'synthetic_pkg',
+        version: '0.0.1',
+      );
+      _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
+      _gitCommitWithFileChange(
+        tempRoot,
+        fileName: 'change-1.txt',
+        message: 'feat(synthetic_pkg): add preview command',
+      );
+      _writePubspec(
+        directory: packageDir,
+        name: 'synthetic_pkg',
+        version: '0.0.2-dev.1',
+      );
+      _gitCommitAll(
+        tempRoot,
+        message: 'chore(synthetic_pkg): release 0.0.2-dev.1',
+      );
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.2-dev.1');
+
+      final result = buildPrepareReleasePlan(
+        cwd: packageDir.path,
+        tagFormat: '{name}/{version}',
+        commitTypesInput: 'feat,fix,chore',
+        policy: _zeroMajorPolicy,
+        preReleaseSuffix: 'dev',
+      );
+
+      expect(result.plan, isNull);
+      expect(result.errorMessage, contains('synthetic_pkg/0.0.2-dev.1'));
+    });
+
+    test('continues a suffix when pubspec matches that channel head', () {
+      _initGitRepoWithCommit(tempRoot);
+      final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
+      _writePackage(
+        packageDir: packageDir,
+        name: 'synthetic_pkg',
+        version: '0.0.1',
+      );
+      _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
+      _writePubspec(
+        directory: packageDir,
+        name: 'synthetic_pkg',
+        version: '0.0.2-dev.1',
+      );
+      _gitCommitAll(
+        tempRoot,
+        message: 'chore(synthetic_pkg): release 0.0.2-dev.1',
+      );
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.2-dev.1');
+      _gitCommitWithFileChange(
+        tempRoot,
+        fileName: 'change-1.txt',
+        message: 'feat(synthetic_pkg): add preview command',
+      );
+
+      final result = buildPrepareReleasePlan(
+        cwd: packageDir.path,
+        tagFormat: '{name}/{version}',
+        commitTypesInput: 'feat,fix,chore',
+        policy: _zeroMajorPolicy,
+        preReleaseSuffix: 'dev',
+      );
+
+      expect(result.errorMessage, isNull);
+      expect(result.plan!.nextVersion, Version.parse('0.0.2-dev.2'));
+      expect(result.plan!.latestTag, 'synthetic_pkg/0.0.2-dev.1');
     });
   });
 
@@ -1869,10 +1869,10 @@ version: "0.0.1-dev.2"
       _writePackage(
         packageDir: packageDir,
         name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
+        version: '0.0.1',
       );
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
@@ -1906,15 +1906,9 @@ version: "0.0.1-dev.2"
 
       expect(result.applied, isTrue);
       expect(result.errorMessage, isNull);
-      expect(
-        readPubspecNameAndVersion(pubspecFile).version,
-        '0.0.2',
-      );
+      expect(readPubspecNameAndVersion(pubspecFile).version, '0.0.2');
       expect(pubspecFile.readAsStringSync(), isNot(pubspecBefore));
-      expect(
-        changelogFile.readAsStringSync(),
-        startsWith('## 0.0.2'),
-      );
+      expect(changelogFile.readAsStringSync(), startsWith('## 0.0.2'));
       expect(
         changelogFile.readAsStringSync(),
         contains(changelogBefore.trim()),
@@ -1927,7 +1921,7 @@ version: "0.0.1-dev.2"
       File('${packageDir.path}/pubspec.yaml').writeAsStringSync('''
 name: synthetic_pkg
 description: Keep this line intact
-version: 0.0.1-dev.2
+version: 0.0.1
 environment:
   sdk: ^3.0.0
 ''');
@@ -1935,7 +1929,7 @@ environment:
           .writeAsStringSync('# Changelog\n');
       _initGitRepo(tempRoot);
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
@@ -1995,13 +1989,14 @@ environment:
     test('returns null when required options are missing', () {
       expect(parsePrepareReleaseCliOptions([]), isNull);
       expect(
-        parsePrepareReleaseCliOptions(['--cwd', 'packages/foo']),
+        parsePrepareReleaseCliOptions(['resolve', '--cwd', 'packages/foo']),
         isNull,
       );
     });
 
     test('parses required options', () {
       final options = parsePrepareReleaseCliOptions([
+        'resolve',
         '--cwd',
         'packages/synthetic_pkg',
         '--tag-format',
@@ -2017,13 +2012,13 @@ environment:
       expect(options.policy!.major, isEmpty);
       expect(options.policy!.patch, containsAll({'feat', 'fix'}));
       expect(options.scopes, isNull);
-      expect(options.explicitBump, isNull);
-      expect(options.explicitVersionText, isNull);
+      expect(options.preReleaseSuffix, isNull);
       expect(options.allowUnsafeBump, isFalse);
     });
 
     test('parses --scopes override', () {
       final options = parsePrepareReleaseCliOptions([
+        'resolve',
         '--cwd',
         'packages/coverde_cli',
         '--tag-format',
@@ -2039,8 +2034,9 @@ environment:
       expect(options!.scopes, 'coverde-cli');
     });
 
-    test('parses bump override flags', () {
+    test('parses --pre and --allow-unsafe-bump', () {
       final options = parsePrepareReleaseCliOptions([
+        'resolve',
         '--cwd',
         'packages/synthetic_pkg',
         '--tag-format',
@@ -2048,66 +2044,22 @@ environment:
         '--commit-types',
         'feat,fix',
         ..._zeroMajorPolicyCliArgs,
-        '--bump',
-        'patch',
+        '--pre',
+        'dev',
         '--allow-unsafe-bump',
       ]);
 
       expect(options, isNotNull);
-      expect(options!.explicitBump, ExplicitVersionBump.patch);
-      expect(options.explicitVersionText, isNull);
+      expect(options!.preReleaseSuffix, 'dev');
       expect(options.allowUnsafeBump, isTrue);
     });
 
-    test('parses explicit version override', () {
-      final options = parsePrepareReleaseCliOptions([
-        '--cwd',
-        'packages/synthetic_pkg',
-        '--tag-format',
-        '{name}/{version}',
-        '--commit-types',
-        'feat,fix',
-        ..._zeroMajorPolicyCliArgs,
-        '--version',
-        '0.0.1-dev.99',
-      ]);
-
-      expect(options, isNotNull);
-      expect(options!.explicitBump, isNull);
-      expect(options.explicitVersionText, '0.0.1-dev.99');
-    });
-
-    test('rejects mutually exclusive bump and version overrides', () {
+    test('rejects an unknown command', () {
       expect(
         parsePrepareReleaseCliOptions([
+          'bump',
           '--cwd',
           'packages/synthetic_pkg',
-          '--tag-format',
-          '{name}/{version}',
-          '--commit-types',
-          'feat',
-          ..._zeroMajorPolicyCliArgs,
-          '--bump',
-          'patch',
-          '--version',
-          '0.0.1-dev.99',
-        ]),
-        isNull,
-      );
-    });
-
-    test('rejects invalid bump values', () {
-      expect(
-        parsePrepareReleaseCliOptions([
-          '--cwd',
-          'packages/synthetic_pkg',
-          '--tag-format',
-          '{name}/{version}',
-          '--commit-types',
-          'feat',
-          ..._zeroMajorPolicyCliArgs,
-          '--bump',
-          'invalid',
         ]),
         isNull,
       );
@@ -2115,6 +2067,7 @@ environment:
 
     test('parses apply flag', () {
       final options = parsePrepareReleaseCliOptions([
+        'resolve',
         '--cwd',
         'packages/synthetic_pkg',
         '--tag-format',
@@ -2132,6 +2085,7 @@ environment:
     test('rejects unknown flags', () {
       expect(
         parsePrepareReleaseCliOptions([
+          'resolve',
           '--cwd',
           'packages/synthetic_pkg',
           '--tag-format',
@@ -2145,8 +2099,9 @@ environment:
       );
     });
 
-    test('accepts an empty --major-types value', () {
+    test('accepts an empty --bumps-major value', () {
       final options = parsePrepareReleaseCliOptions([
+        'resolve',
         '--cwd',
         'packages/synthetic_pkg',
         '--tag-format',
@@ -2163,6 +2118,7 @@ environment:
     test('rejects missing policy type flags', () {
       expect(
         parsePrepareReleaseCliOptions([
+          'resolve',
           '--cwd',
           'packages/synthetic_pkg',
           '--tag-format',
@@ -2177,19 +2133,20 @@ environment:
     test('rejects an all-empty auto-bump policy', () {
       expect(
         parsePrepareReleaseCliOptions([
+          'resolve',
           '--cwd',
           'packages/synthetic_pkg',
           '--tag-format',
           '{name}/{version}',
           '--commit-types',
           'feat,fix',
-          '--major-types',
+          '--bumps-major',
           '',
-          '--minor-types',
+          '--bumps-minor',
           '',
-          '--patch-types',
+          '--bumps-patch',
           '',
-          '--build-types',
+          '--bumps-build',
           '',
         ]),
         isNull,
@@ -2204,10 +2161,10 @@ environment:
       _writePackage(
         packageDir: packageDir,
         name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
+        version: '0.0.1',
       );
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
@@ -2222,6 +2179,7 @@ environment:
       final result = _runPrepareReleaseCli(
         repoRoot: tempRoot,
         arguments: [
+          'resolve',
           '--cwd',
           packageDir.path,
           '--tag-format',
@@ -2236,11 +2194,8 @@ environment:
       expect(result.stdout, contains('Dry run'));
       expect(result.stdout, contains('package_name=synthetic_pkg'));
       expect(result.stdout, contains('release_version=0.0.2'));
-      expect(result.stdout, contains('latest_tag=synthetic_pkg/0.0.1-dev.2'));
-      expect(
-        result.stdout,
-        contains('chore(synthetic_pkg): release 0.0.2'),
-      );
+      expect(result.stdout, contains('latest_tag=synthetic_pkg/0.0.1'));
+      expect(result.stdout, contains('chore(synthetic_pkg): release 0.0.2'));
       expect(
         File('${packageDir.path}/pubspec.yaml').readAsStringSync(),
         pubspecBefore,
@@ -2261,13 +2216,12 @@ environment:
       expect(result.stdout, contains('--cwd'));
       expect(result.stdout, contains('--tag-format'));
       expect(result.stdout, contains('--commit-types'));
-      expect(result.stdout, contains('--major-types'));
-      expect(result.stdout, contains('--minor-types'));
-      expect(result.stdout, contains('--patch-types'));
-      expect(result.stdout, contains('--build-types'));
+      expect(result.stdout, contains('--bumps-major'));
+      expect(result.stdout, contains('--bumps-minor'));
+      expect(result.stdout, contains('--bumps-patch'));
+      expect(result.stdout, contains('--bumps-build'));
       expect(result.stdout, contains('--scopes'));
-      expect(result.stdout, contains('--bump'));
-      expect(result.stdout, contains('--version'));
+      expect(result.stdout, contains('--pre'));
       expect(result.stdout, contains('allow-unsafe-bump'));
       expect(result.stdout, contains('apply'));
     });
@@ -2275,7 +2229,7 @@ environment:
     test('missing required flags exits 64', () {
       final result = _runPrepareReleaseCli(
         repoRoot: tempRoot,
-        arguments: ['--cwd', 'packages/synthetic_pkg'],
+        arguments: ['resolve', '--cwd', 'packages/synthetic_pkg'],
       );
 
       expect(result.exitCode, 64);
@@ -2285,19 +2239,20 @@ environment:
       final result = _runPrepareReleaseCli(
         repoRoot: tempRoot,
         arguments: [
+          'resolve',
           '--cwd',
           'packages/synthetic_pkg',
           '--tag-format',
           '{name}/{version}',
           '--commit-types',
           'feat,fix',
-          '--major-types',
+          '--bumps-major',
           '',
-          '--minor-types',
+          '--bumps-minor',
           '',
-          '--patch-types',
+          '--bumps-patch',
           '',
-          '--build-types',
+          '--bumps-build',
           '',
         ],
       );
@@ -2306,30 +2261,26 @@ environment:
       expect(result.stderr, contains('at least one commit type'));
     });
 
-    test('--bump patch produces expected next version in dry-run output', () {
+    test('--pre dev produces a pre-release in dry-run output', () {
       _initGitRepoWithCommit(tempRoot);
       final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
       _writePackage(
         packageDir: packageDir,
         name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
+        version: '0.0.1',
       );
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
         message: 'feat(synthetic_pkg): add preview command',
       );
 
-      final pubspecBefore =
-          File('${packageDir.path}/pubspec.yaml').readAsStringSync();
-      final changelogBefore =
-          File('${packageDir.path}/CHANGELOG.md').readAsStringSync();
-
       final result = _runPrepareReleaseCli(
         repoRoot: tempRoot,
         arguments: [
+          'resolve',
           '--cwd',
           packageDir.path,
           '--tag-format',
@@ -2337,136 +2288,77 @@ environment:
           '--commit-types',
           'feat,fix,docs,refactor,test,build',
           ..._zeroMajorPolicyCliArgs,
-          '--bump',
-          'patch',
+          '--pre',
+          'dev',
         ],
       );
 
       expect(result.exitCode, 0, reason: result.stderr.toString());
-      expect(result.stdout, contains('release_version=0.0.2'));
-      expect(
-        File('${packageDir.path}/pubspec.yaml').readAsStringSync(),
-        pubspecBefore,
-      );
-      expect(
-        File('${packageDir.path}/CHANGELOG.md').readAsStringSync(),
-        changelogBefore,
-      );
+      expect(result.stdout, contains('release_version=0.0.2-dev.1'));
     });
 
-    test('--version sets exact next version in dry-run output', () {
-      _initGitRepoWithCommit(tempRoot);
-      final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
-      _writePackage(
-        packageDir: packageDir,
-        name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
-      );
-      _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
-      _gitCommitWithFileChange(
-        tempRoot,
-        fileName: 'change-1.txt',
-        message: 'feat(synthetic_pkg): add preview command',
-      );
+    test(
+      '--allow-unsafe-bump allows dry-run when pubspec is not a known release',
+      () {
+        _initGitRepoWithCommit(tempRoot);
+        final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
+        _writePackage(
+          packageDir: packageDir,
+          name: 'synthetic_pkg',
+          version: '0.0.1',
+        );
+        _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
+        _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
+        _writePubspec(
+          directory: packageDir,
+          name: 'synthetic_pkg',
+          version: '0.0.2',
+        );
+        _gitCommitAll(
+          tempRoot,
+          message: 'chore(synthetic_pkg): bump dev version',
+        );
+        _gitCommitWithFileChange(
+          tempRoot,
+          fileName: 'change-1.txt',
+          message: 'feat(synthetic_pkg): add preview command',
+        );
 
-      final result = _runPrepareReleaseCli(
-        repoRoot: tempRoot,
-        arguments: [
-          '--cwd',
-          packageDir.path,
-          '--tag-format',
-          '{name}/{version}',
-          '--commit-types',
-          'feat,fix,docs,refactor,test,build',
-          ..._zeroMajorPolicyCliArgs,
-          '--version',
-          '0.0.1-dev.99',
-        ],
-      );
+        final withoutFlag = _runPrepareReleaseCli(
+          repoRoot: tempRoot,
+          arguments: [
+            'resolve',
+            '--cwd',
+            packageDir.path,
+            '--tag-format',
+            '{name}/{version}',
+            '--commit-types',
+            'feat,fix,docs,refactor,test,build',
+            ..._zeroMajorPolicyCliArgs,
+          ],
+        );
+        expect(withoutFlag.exitCode, 1);
+        expect(withoutFlag.stderr, contains('does not match'));
 
-      expect(result.exitCode, 0, reason: result.stderr.toString());
-      expect(result.stdout, contains('release_version=0.0.1-dev.99'));
-    });
+        final withFlag = _runPrepareReleaseCli(
+          repoRoot: tempRoot,
+          arguments: [
+            'resolve',
+            '--cwd',
+            packageDir.path,
+            '--tag-format',
+            '{name}/{version}',
+            '--commit-types',
+            'feat,fix,docs,refactor,test,build',
+            ..._zeroMajorPolicyCliArgs,
+            '--allow-unsafe-bump',
+          ],
+        );
 
-    test('--bump and --version together exit 64', () {
-      final result = _runPrepareReleaseCli(
-        repoRoot: tempRoot,
-        arguments: [
-          '--cwd',
-          'packages/synthetic_pkg',
-          '--tag-format',
-          '{name}/{version}',
-          '--commit-types',
-          'feat',
-          ..._zeroMajorPolicyCliArgs,
-          '--bump',
-          'patch',
-          '--version',
-          '0.0.1-dev.99',
-        ],
-      );
-
-      expect(result.exitCode, 64);
-    });
-
-    test('--allow-unsafe-bump allows dry-run when pubspec is ahead of tag', () {
-      _initGitRepoWithCommit(tempRoot);
-      final packageDir = Directory('${tempRoot.path}/packages/synthetic_pkg');
-      _writePackage(
-        packageDir: packageDir,
-        name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
-      );
-      _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
-      _writePubspec(
-        directory: packageDir,
-        name: 'synthetic_pkg',
-        version: '0.0.1-dev.3',
-      );
-      _gitCommitAll(
-        tempRoot,
-        message: 'chore(synthetic_pkg): bump dev version',
-      );
-      _gitCommitWithFileChange(
-        tempRoot,
-        fileName: 'change-1.txt',
-        message: 'feat(synthetic_pkg): add preview command',
-      );
-
-      final withoutFlag = _runPrepareReleaseCli(
-        repoRoot: tempRoot,
-        arguments: [
-          '--cwd',
-          packageDir.path,
-          '--tag-format',
-          '{name}/{version}',
-          '--commit-types',
-          'feat,fix,docs,refactor,test,build',
-          ..._zeroMajorPolicyCliArgs,
-        ],
-      );
-      expect(withoutFlag.exitCode, 1);
-      expect(withoutFlag.stderr, contains('ahead of latest release tag'));
-
-      final withFlag = _runPrepareReleaseCli(
-        repoRoot: tempRoot,
-        arguments: [
-          '--cwd',
-          packageDir.path,
-          '--tag-format',
-          '{name}/{version}',
-          '--commit-types',
-          'feat,fix,docs,refactor,test,build',
-          ..._zeroMajorPolicyCliArgs,
-          '--allow-unsafe-bump',
-        ],
-      );
-
-      expect(withFlag.exitCode, 0, reason: withFlag.stderr.toString());
-      expect(withFlag.stdout, contains('release_version=0.0.2'));
-    });
+        expect(withFlag.exitCode, 0, reason: withFlag.stderr.toString());
+        expect(withFlag.stdout, contains('release_version=0.0.2'));
+      },
+    );
 
     test('--apply writes pubspec version and prepends changelog', () {
       _initGitRepoWithCommit(tempRoot);
@@ -2474,10 +2366,10 @@ environment:
       _writePackage(
         packageDir: packageDir,
         name: 'synthetic_pkg',
-        version: '0.0.1-dev.2',
+        version: '0.0.1',
       );
       _gitCommitAll(tempRoot, message: 'chore: add package scaffold');
-      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1-dev.2');
+      _gitCreateAnnotatedTag(tempRoot, 'synthetic_pkg/0.0.1');
       _gitCommitWithFileChange(
         tempRoot,
         fileName: 'change-1.txt',
@@ -2495,6 +2387,7 @@ environment:
       final result = _runPrepareReleaseCli(
         repoRoot: tempRoot,
         arguments: [
+          'resolve',
           '--cwd',
           packageDir.path,
           '--tag-format',
@@ -2641,7 +2534,11 @@ ProcessResult _runPrepareReleaseCli({
       '${coverdeRepoRoot.path}/tools/prepare_package_release/prepare_package_release.dart';
   return Process.runSync(
     'dart',
-    ['run', scriptPath, ...arguments],
+    [
+      'run',
+      scriptPath,
+      ...arguments,
+    ],
     workingDirectory: coverdeRepoRoot.path,
   );
 }
@@ -2662,7 +2559,5 @@ Directory _resolveCoverdeRepoRoot() {
     dir = parent;
   }
 
-  fail(
-    'Could not resolve coverde repo root (cwd: ${Directory.current.path})',
-  );
+  fail('Could not resolve coverde repo root (cwd: ${Directory.current.path})');
 }

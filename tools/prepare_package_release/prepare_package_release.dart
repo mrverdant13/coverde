@@ -29,10 +29,7 @@ class PackageContext {
 
 /// GitHub URLs used when formatting changelog issue and commit links.
 class ChangelogLinkContext {
-  const ChangelogLinkContext({
-    this.issueBase,
-    this.commitBase,
-  });
+  const ChangelogLinkContext({this.issueBase, this.commitBase});
 
   /// Base URL for issues, e.g. `https://github.com/owner/repo/issues`.
   final String? issueBase;
@@ -155,19 +152,6 @@ ChangelogLinkContext? readChangelogLinkContext(File pubspecFile) {
   );
 }
 
-/// Conventional commit types recognized by the prepare release tool.
-const supportedConventionalCommitTypes = {
-  'build',
-  'chore',
-  'ci',
-  'docs',
-  'feat',
-  'fix',
-  'perf',
-  'refactor',
-  'test',
-};
-
 final _conventionalCommitSubjectPattern = RegExp(
   r'^([a-zA-Z]+)(?:\(([^)]*)\))?(!)?: (.+)$',
 );
@@ -234,39 +218,20 @@ ConventionalCommit? parseConventionalCommitSubject(String subject) {
 
 /// Parses a comma-separated `--commit-types` value.
 ///
-/// Types are normalized to lowercase. Unknown type names produce error message.
+/// Types are normalized to lowercase. Any non-empty token is accepted.
 ({Set<String>? types, String? errorMessage}) parseCommitTypes(String input) {
   final segments = input
       .split(',')
       .map((segment) => segment.trim())
       .where((segment) => segment.isNotEmpty);
   if (segments.isEmpty) {
-    return (
-      types: null,
-      errorMessage: 'Commit types list must not be empty.',
-    );
+    return (types: null, errorMessage: 'Commit types list must not be empty.');
   }
 
-  final normalized = <String>{};
-  final unknown = <String>[];
-
-  for (final segment in segments) {
-    final type = segment.toLowerCase();
-    if (!supportedConventionalCommitTypes.contains(type)) {
-      unknown.add(segment);
-      continue;
-    }
-    normalized.add(type);
-  }
-
-  if (unknown.isNotEmpty) {
-    return (
-      types: null,
-      errorMessage: 'Unknown commit type(s): ${unknown.join(', ')}',
-    );
-  }
-
-  return (types: normalized, errorMessage: null);
+  return (
+    types: segments.map((segment) => segment.toLowerCase()).toSet(),
+    errorMessage: null,
+  );
 }
 
 /// Parses a comma-separated `--scopes` value.
@@ -277,10 +242,7 @@ ConventionalCommit? parseConventionalCommitSubject(String subject) {
       .where((segment) => segment.isNotEmpty)
       .toSet();
   if (segments.isEmpty) {
-    return (
-      scopes: null,
-      errorMessage: 'Scopes list must not be empty.',
-    );
+    return (scopes: null, errorMessage: 'Scopes list must not be empty.');
   }
 
   return (scopes: segments, errorMessage: null);
@@ -320,13 +282,8 @@ final _breakingChangeFooterPattern = RegExp(
   caseSensitive: false,
 );
 
-/// Explicit semver bump segment for `--bump`.
-enum ExplicitVersionBump {
-  build,
-  patch,
-  minor,
-  major,
-}
+/// Semver component applied by [applyExplicitVersionBump].
+enum ExplicitVersionBump { build, patch, minor, major }
 
 /// Parses [versionText] as any valid semver version.
 ({Version? version, String? errorMessage}) parseSemverVersionText(
@@ -341,28 +298,6 @@ enum ExplicitVersionBump {
     return (version: Version.parse(trimmed), errorMessage: null);
   } on FormatException {
     return (version: null, errorMessage: 'Invalid semver version: $trimmed');
-  }
-}
-
-/// Parses a `--bump` CLI value into [ExplicitVersionBump].
-({ExplicitVersionBump? bump, String? errorMessage}) parseExplicitVersionBump(
-  String input,
-) {
-  switch (input.trim().toLowerCase()) {
-    case 'build':
-      return (bump: ExplicitVersionBump.build, errorMessage: null);
-    case 'patch':
-      return (bump: ExplicitVersionBump.patch, errorMessage: null);
-    case 'minor':
-      return (bump: ExplicitVersionBump.minor, errorMessage: null);
-    case 'major':
-      return (bump: ExplicitVersionBump.major, errorMessage: null);
-    default:
-      return (
-        bump: null,
-        errorMessage: 'Invalid --bump value: $input. '
-            'Expected build, patch, minor, or major.',
-      );
   }
 }
 
@@ -400,10 +335,10 @@ Version incrementBuildMetadata(Version current) {
   );
 }
 
-/// Applies an explicit `--bump` override to [current].
+/// Applies [bump] to [current].
 ///
-/// Segment bumps (`patch`, `minor`, `major`) produce a stable version and
-/// drop prerelease / build metadata. `build` increments `+N` only.
+/// `patch`, `minor`, and `major` produce a stable version and drop prerelease
+/// and build metadata. `build` increments `+N` only.
 Version applyExplicitVersionBump({
   required Version current,
   required ExplicitVersionBump bump,
@@ -432,12 +367,7 @@ bool hasBreakingChange(ConventionalCommit commit) {
   return _breakingChangeFooterPattern.hasMatch(body);
 }
 
-enum AutoBumpImpact {
-  major,
-  minor,
-  patch,
-  build,
-}
+enum AutoBumpImpact { major, minor, patch, build }
 
 final _policyTokenPattern = RegExp(r'^([a-z]+)(!)?$');
 
@@ -471,14 +401,6 @@ class AutoVersionBumpPolicy {
     required this.buildNumber,
   });
 
-  /// Prerelease auto-bump policy. Not implemented yet.
-  factory AutoVersionBumpPolicy.devRelease({required String prefix}) {
-    throw UnimplementedError(
-      'AutoVersionBumpPolicy.devRelease(prefix: $prefix) '
-      'is not implemented yet.',
-    );
-  }
-
   final Set<String> major;
   final Set<String> minor;
   final Set<String> patch;
@@ -502,13 +424,6 @@ class AutoVersionBumpPolicy {
   }
 
   final type = match.group(1)!;
-  if (!supportedConventionalCommitTypes.contains(type)) {
-    return (
-      token: null,
-      errorMessage: 'Unknown commit type(s): $input',
-    );
-  }
-
   final isBreaking = match.group(2) != null;
   return (token: isBreaking ? '$type!' : type, errorMessage: null);
 }
@@ -636,10 +551,7 @@ String autoBumpPolicyKey(ConventionalCommit commit) {
   return commit.type;
 }
 
-AutoBumpImpact? _impactForPolicyKey(
-  String key,
-  AutoVersionBumpPolicy policy,
-) {
+AutoBumpImpact? _impactForPolicyKey(String key, AutoVersionBumpPolicy policy) {
   if (policy.major.contains(key)) {
     return AutoBumpImpact.major;
   }
@@ -741,72 +653,148 @@ Version applyAutoVersionBump({
   return applyImpactVersionBump(current: current, impact: impact);
 }
 
-/// Computes the next stable version from [currentVersion].
+/// Why [resolveReleaseVersion] rejected a release.
+enum ResolveReleaseFailure {
+  /// Stable version or suffix map is not a usable release anchor.
+  invalidAnchors,
+
+  /// `--pre` is not a single non-numeric semver identifier.
+  badIdentifier,
+
+  /// No commit matched a bump set.
+  noCommits,
+
+  /// A build impact cannot open or continue a prerelease.
+  buildPrerelease,
+
+  /// The computed version is not greater than the previous one on its channel.
+  notGreater,
+}
+
+/// Wire name for [failure], used by tests and error text.
+String resolveReleaseFailureReason(ResolveReleaseFailure failure) {
+  switch (failure) {
+    case ResolveReleaseFailure.invalidAnchors:
+      return 'invalid-anchors';
+    case ResolveReleaseFailure.badIdentifier:
+      return 'bad-identifier';
+    case ResolveReleaseFailure.noCommits:
+      return 'no-commits';
+    case ResolveReleaseFailure.buildPrerelease:
+      return 'build-prerelease';
+    case ResolveReleaseFailure.notGreater:
+      return 'not-greater';
+  }
+}
+
+/// Resolves the next release from [latestStableVersion] and [commits].
 ///
-/// When [explicitBump] and [explicitVersionText] are both set, returns a
-/// structured error. Auto mode requires [policy] and at least one matching
-/// commit.
-({Version? nextVersion, String? errorMessage}) computeNextVersion({
-  required Version currentVersion,
-  ExplicitVersionBump? explicitBump,
-  String? explicitVersionText,
-  List<ConventionalCommit> commits = const [],
-  AutoVersionBumpPolicy? policy,
+/// [preReleaseVersionsBySuffix] holds the latest `<base>-<suffix>.<n>` version
+/// for each suffix. [preReleaseSuffix] selects that channel. Checks run in
+/// order: invalid anchors, bad identifier, no commits, build prerelease, then
+/// greater-than on the same channel.
+({Version? version, ResolveReleaseFailure? failure}) resolveReleaseVersion({
+  required String latestStableVersion,
+  required Map<String, String> preReleaseVersionsBySuffix,
+  required List<ConventionalCommit> commits,
+  required AutoVersionBumpPolicy policy,
+  String? preReleaseSuffix,
 }) {
-  if (explicitBump != null && explicitVersionText != null) {
-    return (
-      nextVersion: null,
-      errorMessage: '--bump and --version are mutually exclusive.',
-    );
+  final stable = _tryParseVersion(latestStableVersion);
+  if (stable == null ||
+      !isCanonicalVersion(stable) ||
+      stable.preRelease.isNotEmpty) {
+    return (version: null, failure: ResolveReleaseFailure.invalidAnchors);
   }
 
-  if (explicitVersionText != null) {
-    final parsed = parseSemverVersionText(explicitVersionText);
-    if (parsed.errorMessage != null) {
-      return (nextVersion: null, errorMessage: parsed.errorMessage);
+  final channels = <String, Version>{};
+  for (final entry in preReleaseVersionsBySuffix.entries) {
+    final parsed = _tryParseVersion(entry.value);
+    final series = parsed == null ? null : releaseSeries(parsed);
+    if (parsed == null ||
+        !isCanonicalVersion(parsed) ||
+        series == null ||
+        series.suffix != entry.key ||
+        parsed <= stable) {
+      return (version: null, failure: ResolveReleaseFailure.invalidAnchors);
     }
-    return (nextVersion: parsed.version, errorMessage: null);
+    channels[entry.key] = parsed;
   }
 
-  if (explicitBump != null) {
-    return (
-      nextVersion: applyExplicitVersionBump(
-        current: currentVersion,
-        bump: explicitBump,
-      ),
-      errorMessage: null,
+  if (preReleaseSuffix != null && !isPreReleaseSuffix(preReleaseSuffix)) {
+    return (version: null, failure: ResolveReleaseFailure.badIdentifier);
+  }
+
+  final impact = determineAutoBumpImpact(commits: commits, policy: policy);
+  if (impact == null) {
+    return (version: null, failure: ResolveReleaseFailure.noCommits);
+  }
+
+  final bumped = _bumpStable(stable, impact);
+  if (preReleaseSuffix == null) {
+    if (bumped <= stable) {
+      return (version: null, failure: ResolveReleaseFailure.notGreater);
+    }
+    return (version: bumped, failure: null);
+  }
+
+  if (impact == AutoBumpImpact.build) {
+    return (version: null, failure: ResolveReleaseFailure.buildPrerelease);
+  }
+
+  final nextBase = Version(bumped.major, bumped.minor, bumped.patch);
+  final mapped = channels[preReleaseSuffix];
+  final Version candidate;
+  if (mapped != null &&
+      mapped.major == nextBase.major &&
+      mapped.minor == nextBase.minor &&
+      mapped.patch == nextBase.patch) {
+    final number = releaseSeries(mapped)!.number + 1;
+    candidate = Version(
+      nextBase.major,
+      nextBase.minor,
+      nextBase.patch,
+      pre: '$preReleaseSuffix.$number',
+    );
+  } else {
+    candidate = Version(
+      nextBase.major,
+      nextBase.minor,
+      nextBase.patch,
+      pre: '$preReleaseSuffix.1',
     );
   }
 
-  if (policy == null) {
-    return (
-      nextVersion: null,
-      errorMessage: 'Auto version bump requires a policy.',
-    );
+  final previous = mapped ?? stable;
+  if (candidate <= previous) {
+    return (version: null, failure: ResolveReleaseFailure.notGreater);
   }
+  return (version: candidate, failure: null);
+}
 
-  if (commits.isEmpty) {
-    return (
-      nextVersion: null,
-      errorMessage: 'No conventional commits available for auto version bump.',
-    );
+Version? _tryParseVersion(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) {
+    return null;
   }
-
-  if (determineAutoBumpImpact(commits: commits, policy: policy) == null) {
-    return (
-      nextVersion: null,
-      errorMessage: 'No conventional commits available for auto version bump.',
-    );
+  try {
+    return Version.parse(trimmed);
+  } on FormatException {
+    return null;
   }
+}
 
-  return (
-    nextVersion: applyAutoVersionBump(
-      current: currentVersion,
-      commits: commits,
-      policy: policy,
-    ),
-    errorMessage: null,
-  );
+Version _bumpStable(Version stable, AutoBumpImpact impact) {
+  switch (impact) {
+    case AutoBumpImpact.major:
+      return Version(stable.major + 1, 0, 0);
+    case AutoBumpImpact.minor:
+      return Version(stable.major, stable.minor + 1, 0);
+    case AutoBumpImpact.patch:
+      return Version(stable.major, stable.minor, stable.patch + 1);
+    case AutoBumpImpact.build:
+      return incrementBuildMetadata(stable);
+  }
 }
 
 /// Maps a conventional commit type to its changelog label.
@@ -986,20 +974,24 @@ String prependChangelogSection({
 
 /// Why the release safety gate rejected a bump.
 enum ReleaseSafetyFailure {
+  /// No stable release tag exists for the package.
   noReleaseTag,
-  pubspecAheadOfTag,
-  pubspecBehindTag,
+
+  /// Pubspec version is neither the stable release nor a mapped suffix head.
+  pubspecNotAKnownRelease,
 }
 
 /// Validates the tag-based release safety gate.
 ///
-/// When [allowUnsafeBump] is `true`, version mismatches are allowed but a
-/// matching release tag must still exist.
+/// [currentVersion] must equal [stableVersion] or one of
+/// [knownPreReleaseVersions]. When [allowUnsafeBump] is `true`, a mismatch is
+/// allowed, but [stableVersion] must still exist.
 ({bool passed, ReleaseSafetyFailure? failure, String? errorMessage})
     checkReleaseSafetyGate({
   required Version currentVersion,
-  required String? latestTag,
-  required Version? latestTagVersion,
+  required String? stableTag,
+  required Version? stableVersion,
+  required Iterable<Version> knownPreReleaseVersions,
   required String tagFormat,
   required String packageName,
   bool allowUnsafeBump = false,
@@ -1010,82 +1002,87 @@ enum ReleaseSafetyFailure {
     version: currentVersion.toString(),
   );
 
-  if (latestTag == null || latestTagVersion == null) {
+  if (stableTag == null || stableVersion == null) {
     return (
       passed: false,
       failure: ReleaseSafetyFailure.noReleaseTag,
-      errorMessage: 'No release tag found for package $packageName. '
-          'An existing release tag is required before preparing a new release. '
-          'Expected tag for current version $currentVersion: $expectedTag.',
+      errorMessage: 'No stable release tag found for package $packageName. '
+          'An existing stable release tag is required before preparing a '
+          'new release. Expected tag for current version $currentVersion: '
+          '$expectedTag.',
     );
   }
 
-  if (allowUnsafeBump || currentVersion == latestTagVersion) {
+  final known = <Version>{stableVersion, ...knownPreReleaseVersions};
+  if (allowUnsafeBump || known.contains(currentVersion)) {
     return (passed: true, failure: null, errorMessage: null);
-  }
-
-  if (currentVersion > latestTagVersion) {
-    return (
-      passed: false,
-      failure: ReleaseSafetyFailure.pubspecAheadOfTag,
-      errorMessage:
-          'Package version $currentVersion is ahead of latest release '
-              'tag $latestTag ($latestTagVersion). '
-              'Expected tag for current version: $expectedTag.',
-    );
   }
 
   return (
     passed: false,
-    failure: ReleaseSafetyFailure.pubspecBehindTag,
+    failure: ReleaseSafetyFailure.pubspecNotAKnownRelease,
     errorMessage:
-        'Package version $currentVersion is behind latest release tag '
-            '$latestTag ($latestTagVersion). Update pubspec version to match '
-            'the latest tag or pass --allow-unsafe-bump for local recovery.',
+        'Package version $currentVersion does not match the stable release '
+            '$stableTag ($stableVersion) or a pre-release channel head. '
+            'Pass --allow-unsafe-bump for local recovery.',
   );
 }
 
-/// Resolves the latest release tag and validates the safety gate.
-({String? latestTag, Version? latestTagVersion, String? errorMessage})
-    resolveLatestTagWithSafetyGate({
+/// Loads release channels and validates the safety gate.
+///
+/// The returned `latestTag` is the stable tag. Pre-release heads are returned
+/// separately.
+({
+  String? latestTag,
+  Version? latestTagVersion,
+  ReleaseChannels? channels,
+  String? errorMessage,
+}) resolveLatestTagWithSafetyGate({
   required Directory gitRoot,
   required String tagFormat,
   required String packageName,
   required Version currentVersion,
   bool allowUnsafeBump = false,
 }) {
-  final latestTagResult = resolveLatestTag(
+  final listed = listParsedReleaseTags(
     gitRoot: gitRoot,
     tagFormat: tagFormat,
     packageName: packageName,
   );
-  if (latestTagResult.errorMessage != null) {
+  if (listed.errorMessage != null) {
     return (
       latestTag: null,
       latestTagVersion: null,
-      errorMessage: latestTagResult.errorMessage,
+      channels: null,
+      errorMessage: listed.errorMessage,
     );
   }
 
+  final channels = groupReleaseChannels(listed.releases!);
   final safetyResult = checkReleaseSafetyGate(
     currentVersion: currentVersion,
-    latestTag: latestTagResult.tag,
-    latestTagVersion: latestTagResult.version,
+    stableTag: channels.stableTag,
+    stableVersion: channels.stableVersion,
+    knownPreReleaseVersions: [
+      for (final channel in channels.preReleases.values) channel.version,
+    ],
     tagFormat: tagFormat,
     packageName: packageName,
     allowUnsafeBump: allowUnsafeBump,
   );
   if (!safetyResult.passed) {
     return (
-      latestTag: latestTagResult.tag,
-      latestTagVersion: latestTagResult.version,
+      latestTag: channels.stableTag,
+      latestTagVersion: channels.stableVersion,
+      channels: channels,
       errorMessage: safetyResult.errorMessage,
     );
   }
 
   return (
-    latestTag: latestTagResult.tag,
-    latestTagVersion: latestTagResult.version,
+    latestTag: channels.stableTag,
+    latestTagVersion: channels.stableVersion,
+    channels: channels,
     errorMessage: null,
   );
 }
@@ -1140,9 +1137,7 @@ List<ConventionalCommit> parseConventionalCommits(
     allowedScopes: allowedScopes,
     allowedTypes: allowedTypes,
   );
-  final bodiesBySubject = {
-    for (final commit in parsed) commit.subject: commit,
-  };
+  final bodiesBySubject = {for (final commit in parsed) commit.subject: commit};
 
   return (
     commits: [
@@ -1189,6 +1184,36 @@ class PrepareReleasePlan {
       'chore($packageName): release $nextVersion';
 }
 
+/// Scoped conventional commits after [tag].
+///
+/// [allowedTypes] limits the changelog. When it is null, every conventional
+/// type is kept.
+({List<ConventionalCommit>? commits, String? errorMessage})
+    _scopedCommitsSinceTag({
+  required Directory gitRoot,
+  required String tag,
+  required Set<String> allowedScopes,
+  Set<String>? allowedTypes,
+}) {
+  final logResult = collectCommitsSinceTag(gitRoot: gitRoot, latestTag: tag);
+  if (logResult.errorMessage != null) {
+    return (commits: null, errorMessage: logResult.errorMessage);
+  }
+
+  final scoped = <ConventionalCommit>[];
+  for (final commit in parseConventionalCommits(logResult.commits!)) {
+    final inScope = commit.scopes.any(allowedScopes.contains);
+    if (!inScope) {
+      continue;
+    }
+    if (allowedTypes != null && !allowedTypes.contains(commit.type)) {
+      continue;
+    }
+    scoped.add(commit);
+  }
+  return (commits: scoped, errorMessage: null);
+}
+
 /// Builds a release plan from CLI inputs without writing files.
 ({PrepareReleasePlan? plan, String? errorMessage}) buildPrepareReleasePlan({
   required String cwd,
@@ -1196,9 +1221,8 @@ class PrepareReleasePlan {
   required String commitTypesInput,
   required AutoVersionBumpPolicy policy,
   String? scopesInput,
+  String? preReleaseSuffix,
   bool allowUnsafeBump = false,
-  ExplicitVersionBump? explicitBump,
-  String? explicitVersionText,
 }) {
   final contextResult = resolvePackageContext(cwd);
   if (contextResult.errorMessage != null) {
@@ -1244,30 +1268,62 @@ class PrepareReleasePlan {
   if (safetyResult.errorMessage != null) {
     return (plan: null, errorMessage: safetyResult.errorMessage);
   }
-  final latestTag = safetyResult.latestTag!;
+  final channels = safetyResult.channels!;
+  final stableTag = channels.stableTag!;
+  final channel =
+      preReleaseSuffix == null ? null : channels.preReleases[preReleaseSuffix];
+  final latestTag = channel?.tag ?? stableTag;
 
-  final commitsResult = collectScopedCommitsSinceTag(
+  final impactResult = _scopedCommitsSinceTag(
     gitRoot: packageContext.gitRoot,
-    latestTag: latestTag,
+    tag: stableTag,
     allowedScopes: allowedScopes,
-    allowedTypes: allowedTypes,
   );
-  if (commitsResult.errorMessage != null) {
-    return (plan: null, errorMessage: commitsResult.errorMessage);
+  if (impactResult.errorMessage != null) {
+    return (plan: null, errorMessage: impactResult.errorMessage);
   }
-  final commits = commitsResult.commits!;
 
-  final nextVersionResult = computeNextVersion(
-    currentVersion: currentVersion,
-    explicitBump: explicitBump,
-    explicitVersionText: explicitVersionText,
-    commits: commits,
-    policy: policy,
+  final channelResult = _scopedCommitsSinceTag(
+    gitRoot: packageContext.gitRoot,
+    tag: latestTag,
+    allowedScopes: allowedScopes,
   );
-  if (nextVersionResult.errorMessage != null) {
-    return (plan: null, errorMessage: nextVersionResult.errorMessage);
+  if (channelResult.errorMessage != null) {
+    return (plan: null, errorMessage: channelResult.errorMessage);
   }
-  final nextVersion = nextVersionResult.nextVersion!;
+  if (channelResult.commits!.isEmpty) {
+    return (
+      plan: null,
+      errorMessage: 'No commits matching scope filters since tag '
+          '$latestTag for package ${packageContext.name}.',
+    );
+  }
+
+  final nextVersionResult = resolveReleaseVersion(
+    latestStableVersion: channels.stableVersion.toString(),
+    preReleaseVersionsBySuffix: {
+      for (final entry in channels.preReleases.entries)
+        entry.key: entry.value.version.toString(),
+    },
+    commits: impactResult.commits!,
+    policy: policy,
+    preReleaseSuffix: preReleaseSuffix,
+  );
+  if (nextVersionResult.failure != null) {
+    return (
+      plan: null,
+      errorMessage: resolveReleaseFailureReason(nextVersionResult.failure!),
+    );
+  }
+  final nextVersion = nextVersionResult.version!;
+
+  final commits = <ConventionalCommit>[
+    for (final commit in channelResult.commits!)
+      if (allowedTypes.contains(commit.type)) commit,
+  ];
+  if (commits.isEmpty) {
+    return (plan: null, errorMessage: 'no-commits');
+  }
 
   final changelogFile = File('${packageContext.packageCwd.path}/CHANGELOG.md');
   final existingChangelog = changelogFile.readAsStringSync();
@@ -1445,38 +1501,34 @@ ArgParser buildPrepareReleaseArgParser() {
           'Defaults to the package name from pubspec.yaml.',
     )
     ..addOption(
-      'major-types',
-      help: 'Comma-separated policy types that bump major. '
-          'Required. Empty means major is never auto-bumped. '
+      'bumps-major',
+      help: 'Comma-separated commit types that bump major. '
+          'Required. Empty means major is never bumped. '
           'Use type! for breaking commits (e.g. feat!).',
     )
     ..addOption(
-      'minor-types',
-      help: 'Comma-separated policy types that bump minor. Required.',
+      'bumps-minor',
+      help: 'Comma-separated commit types that bump minor. Required.',
     )
     ..addOption(
-      'patch-types',
-      help: 'Comma-separated policy types that bump patch. Required.',
+      'bumps-patch',
+      help: 'Comma-separated commit types that bump patch. Required.',
     )
     ..addOption(
-      'build-types',
-      help: 'Comma-separated policy types that bump build metadata (+N). '
+      'bumps-build',
+      help: 'Comma-separated commit types that bump build metadata (+N). '
           'Required.',
     )
     ..addOption(
-      'bump',
-      help: 'Explicit semver bump (build, patch, minor, major). '
-          'Mutually exclusive with --version.',
-    )
-    ..addOption(
-      'version',
-      help: 'Exact target semver version. '
-          'Mutually exclusive with --bump.',
+      'pre',
+      help: 'Pre-release suffix, such as dev. '
+          'Omit for a stable release. '
+          'RELEASE_PRE is used when this flag is omitted.',
     )
     ..addFlag(
       'allow-unsafe-bump',
-      help: 'Allow release planning when pubspec version does not match '
-          'the latest release tag.',
+      help: 'Allow release planning when the pubspec version is not the '
+          'stable release or a pre-release channel head.',
     )
     ..addFlag(
       'apply',
@@ -1489,19 +1541,10 @@ void printPrepareReleaseUsage() {
   stdout
     ..writeln(
       'Usage: dart run tools/prepare_package_release/prepare_package_release.dart '
-      '[options]',
+      'resolve [options]',
     )
     ..writeln()
     ..writeln(buildPrepareReleaseArgParser().usage);
-  if (!devReleasePolicyFactoryIsRegistered()) {
-    stderr.writeln('Unimplemented: AutoVersionBumpPolicy.devRelease');
-  }
-}
-
-/// Whether the unimplemented [AutoVersionBumpPolicy.devRelease] factory is
-/// linked into this executable.
-bool devReleasePolicyFactoryIsRegistered() {
-  return AutoVersionBumpPolicy.devRelease.toString().isNotEmpty;
 }
 
 /// Parses CLI arguments for the prepare release tool.
@@ -1515,13 +1558,23 @@ PrepareReleaseCliOptions? parsePrepareReleaseCliOptions(
     return null;
   }
 
-  if (arguments.contains('--help') || arguments.contains('-h')) {
+  if (arguments.first == '--help' || arguments.first == '-h') {
+    return const PrepareReleaseCliOptions(showHelp: true);
+  }
+
+  if (arguments.first != 'resolve') {
+    stderr.writeln('Unknown command: ${arguments.first}');
+    return null;
+  }
+
+  final commandArguments = arguments.sublist(1);
+  if (commandArguments.contains('--help') || commandArguments.contains('-h')) {
     return const PrepareReleaseCliOptions(showHelp: true);
   }
 
   final parser = buildPrepareReleaseArgParser();
   try {
-    final results = parser.parse(arguments);
+    final results = parser.parse(commandArguments);
     if (results['help'] == true) {
       return const PrepareReleaseCliOptions(showHelp: true);
     }
@@ -1544,44 +1597,28 @@ PrepareReleaseCliOptions? parsePrepareReleaseCliOptions(
       return null;
     }
 
-    final bumpText = results['bump'] as String?;
-    final versionText = results['version'] as String?;
-    if (bumpText != null &&
-        bumpText.isNotEmpty &&
-        versionText != null &&
-        versionText.isNotEmpty) {
-      stderr.writeln('--bump and --version are mutually exclusive.');
-      return null;
-    }
-
-    ExplicitVersionBump? explicitBump;
-    if (bumpText != null && bumpText.isNotEmpty) {
-      final bumpResult = parseExplicitVersionBump(bumpText);
-      if (bumpResult.errorMessage != null) {
-        stderr.writeln(bumpResult.errorMessage);
-        return null;
-      }
-      explicitBump = bumpResult.bump;
-    }
-
-    final explicitVersionText =
-        versionText != null && versionText.isNotEmpty ? versionText : null;
-
     final scopes = results['scopes'] as String?;
+    final preFlag = (results['pre'] as String?)?.trim();
+    final preFromEnv = Platform.environment['RELEASE_PRE']?.trim();
+    final preReleaseSuffix = (preFlag != null && preFlag.isNotEmpty)
+        ? preFlag
+        : (preFromEnv != null && preFromEnv.isNotEmpty)
+            ? preFromEnv
+            : null;
 
-    final majorTypes = _requireParsedOption(results, 'major-types');
+    final majorTypes = _requireParsedOption(results, 'bumps-major');
     if (majorTypes == null) {
       return null;
     }
-    final minorTypes = _requireParsedOption(results, 'minor-types');
+    final minorTypes = _requireParsedOption(results, 'bumps-minor');
     if (minorTypes == null) {
       return null;
     }
-    final patchTypes = _requireParsedOption(results, 'patch-types');
+    final patchTypes = _requireParsedOption(results, 'bumps-patch');
     if (patchTypes == null) {
       return null;
     }
-    final buildTypes = _requireParsedOption(results, 'build-types');
+    final buildTypes = _requireParsedOption(results, 'bumps-build');
     if (buildTypes == null) {
       return null;
     }
@@ -1629,8 +1666,7 @@ PrepareReleaseCliOptions? parsePrepareReleaseCliOptions(
         patch: patchResult.types!,
         buildNumber: buildResult.types!,
       ),
-      explicitBump: explicitBump,
-      explicitVersionText: explicitVersionText,
+      preReleaseSuffix: preReleaseSuffix,
       allowUnsafeBump: results['allow-unsafe-bump'] as bool? ?? false,
       apply: results['apply'] as bool? ?? false,
     );
@@ -1649,8 +1685,7 @@ class PrepareReleaseCliOptions {
     this.commitTypes,
     this.scopes,
     this.policy,
-    this.explicitBump,
-    this.explicitVersionText,
+    this.preReleaseSuffix,
     this.allowUnsafeBump = false,
     this.apply = false,
   });
@@ -1661,8 +1696,7 @@ class PrepareReleaseCliOptions {
   final String? commitTypes;
   final String? scopes;
   final AutoVersionBumpPolicy? policy;
-  final ExplicitVersionBump? explicitBump;
-  final String? explicitVersionText;
+  final String? preReleaseSuffix;
   final bool allowUnsafeBump;
   final bool apply;
 }
@@ -1693,9 +1727,8 @@ void main(List<String> arguments) {
     commitTypesInput: options.commitTypes!,
     policy: options.policy!,
     scopesInput: options.scopes,
+    preReleaseSuffix: options.preReleaseSuffix,
     allowUnsafeBump: options.allowUnsafeBump,
-    explicitBump: options.explicitBump,
-    explicitVersionText: options.explicitVersionText,
   );
   if (planResult.errorMessage != null) {
     stderr.writeln(planResult.errorMessage);

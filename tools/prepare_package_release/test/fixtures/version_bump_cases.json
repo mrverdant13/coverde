@@ -4,7 +4,15 @@
     "major": [],
     "minor": ["feat!", "fix!"],
     "patch": ["feat", "fix"],
-    "buildNumber": ["docs", "refactor", "perf", "test", "build", "chore"]
+    "buildNumber": [
+      "docs",
+      "refactor",
+      "perf",
+      "style",
+      "test",
+      "build",
+      "chore"
+    ]
   },
   "cases": [
     {
@@ -17,6 +25,20 @@
           ],
           "description": "document preview commands",
           "subject": "docs(coverde-cli): document preview commands"
+        }
+      ],
+      "expectedVersion": "0.4.1+1"
+    },
+    {
+      "name": "style increments build metadata",
+      "commits": [
+        {
+          "type": "style",
+          "scopes": [
+            "coverde-cli"
+          ],
+          "description": "format the report",
+          "subject": "style(coverde-cli): format the report"
         }
       ],
       "expectedVersion": "0.4.1+1"
