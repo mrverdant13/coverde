@@ -12,6 +12,11 @@ on:
         type: choice
         options:
           - coverde
+      pre:
+        description: Pre-release suffix, such as dev. Leave empty for a stable release.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -27,10 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PACKAGE_DIR: packages/coverde_cli
-      # Commit of tools/prepare_package_release this job runs. The main
-      # checkout stays current; changing the tool on main does not change
-      # this job until this SHA changes.
-      PREPARE_TOOL_SHA: 8d10035d7e26e38de327cc82991787c2f98dbfc6
+      # Tag of tools/prepare_package_release this job runs. The main checkout
+      # stays current; changing the tool on main does not change this job
+      # until this tag changes. The tag keeps that commit reachable after a
+      # squash merge.
+      PREPARE_TOOL_REF: t-prepare-package-release-v1
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -58,27 +64,30 @@ jobs:
       - name: Check out pinned prepare tool
         run: |
           set -euo pipefail
-          if ! git cat-file -e "${PREPARE_TOOL_SHA}^{commit}" 2>/dev/null; then
-            git fetch --depth=1 origin "$PREPARE_TOOL_SHA"
+          if ! git rev-parse --verify --quiet "${PREPARE_TOOL_REF}^{commit}" >/dev/null; then
+            git fetch --depth=1 origin "refs/tags/${PREPARE_TOOL_REF}:refs/tags/${PREPARE_TOOL_REF}"
           fi
-          git worktree add --detach "${RUNNER_TEMP}/prepare-tool" "$PREPARE_TOOL_SHA"
+          git worktree add --detach "${RUNNER_TEMP}/prepare-tool" "$PREPARE_TOOL_REF"
           (
             cd "${RUNNER_TEMP}/prepare-tool/tools/prepare_package_release"
             dart pub get
           )
 
       - name: Bump version and changelog
+        env:
+          RELEASE_PRE: ${{ inputs.pre }}
         run: |
           set -euo pipefail
           dart run "${RUNNER_TEMP}/prepare-tool/tools/prepare_package_release/prepare_package_release.dart" \
+            resolve \
             --cwd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}" \
             --tag-format '{name}-v{version}' \
             --scopes coverde-cli \
             --commit-types feat,fix,docs,refactor,perf,test,build,chore \
-            --major-types= \
-            --minor-types feat!,fix! \
-            --patch-types feat,fix \
-            --build-types docs,refactor,perf,test,build,chore \
+            --bumps-major= \
+            --bumps-minor feat!,fix! \
+            --bumps-patch feat,fix \
+            --bumps-build docs,refactor,perf,test,build,chore \
             --apply
           (
             cd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}"
@@ -123,20 +132,27 @@ jobs:
           branch="${{ steps.version.outputs.branch }}"
           version="${{ steps.version.outputs.value }}"
           package="${{ inputs.package }}"
+          pre="${{ inputs.pre }}"
 
           git checkout -b "$branch"
           git push --set-upstream origin "$branch"
+
+          body=$(cat <<EOF
+          ## Release PR
+
+          Automated version bump for \`${package}\` via the **Prepare Dart package release** workflow.
+
+          - Prepare tool: \`${PREPARE_TOOL_REF}\`
+          - Version: \`resolve\` from scoped conventional commits since the stable tag
+          - Changelog: commits scoped \`coverde-cli\` since the stable tag, or since the suffix tag when that channel already exists
+          EOF
+          )
+          if [[ -n "$pre" ]]; then
+            body="${body}"$'\n'"          - Pre-release suffix: \`${pre}\`"
+          fi
 
           gh pr create \
             --base main \
             --head "$branch" \
             --title "chore(${package}): release ${version}" \
-            --body-file - <<EOF
-          ## Release PR
-
-          Automated version bump for \`${package}\` via the **Prepare Dart package release** workflow.
-
-          - Prepare tool commit: \`${PREPARE_TOOL_SHA}\`
-          - Version bump: auto-bump from scoped conventional commits
-          - Changelog: commits scoped \`coverde-cli\` since the latest \`coverde-v<version>\` tag
-          EOF
+            --body "$body"
