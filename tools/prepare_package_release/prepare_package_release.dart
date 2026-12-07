@@ -893,8 +893,8 @@ String? _commitShaLinkFromGitSha(String? sha, String? commitBase) {
 const _changelogTypeOrder = <String>[
   'feat',
   'fix',
-  'docs',
   'test',
+  'docs',
   'refactor',
   'perf',
   'style',
@@ -932,7 +932,7 @@ List<ConventionalCommit> _orderChangelogCommits(
 
 /// Builds a `## <version>` changelog section from [commits].
 ///
-/// Entries are grouped `feat`, `fix`, `docs`, `test`, then the remaining
+/// Entries are grouped `feat`, `fix`, `test`, then `docs` with the remaining
 /// types. Returns a structured error when [commits] is empty.
 ({String? section, String? errorMessage}) buildChangelogSection({
   required String version,

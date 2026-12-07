@@ -1195,7 +1195,7 @@ issue_tracker: https://github.com/example/clay/issues
   });
 
   group('buildChangelogSection', () {
-    test('groups features, fixes, docs, and tests ahead of other types', () {
+    test('groups features and fixes, then tests, then docs with the rest', () {
       ConventionalCommit entry(String type, String description) {
         return ConventionalCommit(
           type: type,
@@ -1214,6 +1214,7 @@ issue_tracker: https://github.com/example/clay/issues
           entry('feat', 'add verbose output'),
           entry('chore', 'bump build'),
           entry('docs', 'document the flag'),
+          entry('refactor', 'rename the parser'),
           entry('feat', 'parse branch coverage'),
         ],
       );
@@ -1225,8 +1226,9 @@ issue_tracker: https://github.com/example/clay/issues
         ' - **FEAT**: add verbose output.\n'
         ' - **FEAT**: parse branch coverage.\n'
         ' - **FIX**: restore the logger.\n'
-        ' - **DOCS**: document the flag.\n'
         ' - **TEST**: cover the lock.\n'
+        ' - **DOCS**: document the flag.\n'
+        ' - **REFACTOR**: rename the parser.\n'
         ' - **CHORE**: bump build.',
       );
     });
