@@ -154,7 +154,7 @@ Regular [Dart CI](.github/workflows/ci.yaml) does not run `release.check` or pub
 ### Release runbook
 
 1. **Prepare commits on `main`.** Merged work should use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with scope `coverde-cli` so the prepare tool can include them.
-2. **Prepare the release.** Run **Actions → Prepare Dart package release**, choose `coverde`, and leave **pre** empty for a stable release or set it to a suffix such as `dev`. The workflow checks out `main`, sets `RELEASE_PRE` from that input, and runs the prepare tool at the tag named in [prepare-release.yaml](.github/workflows/prepare-release.yaml) (`t-prepare-package-release-v1` for `resolve`). It prepends a changelog, regenerates `package_data.dart`, then commits those files. It pushes `coverde/chore/release-<version>` and opens a PR titled `chore(coverde): release <version>`.
+2. **Prepare the release.** Run **Actions → Prepare Dart package release**, choose `coverde`, and leave **pre** empty for a stable release or set it to a suffix such as `dev`. The workflow checks out `main`, sets `RELEASE_PRE` from that input, and runs the prepare tool at the tag named in [prepare-release.yaml](.github/workflows/prepare-release.yaml) (`t-prepare-package-release-v2` for `resolve`). It prepends a changelog, regenerates `package_data.dart`, then commits those files. It pushes `coverde/chore/release-<version>` and opens a PR titled `chore(coverde): release <version>`.
    - **Local writes:** `RIPPLE_PACKAGES=coverde ripple run release.prepare` (set `RELEASE_PRE=dev` for a `dev` pre-release)
    - **Local preview (dry-run):**
      ```bash
@@ -163,11 +163,11 @@ Regular [Dart CI](.github/workflows/ci.yaml) does not run `release.check` or pub
        --cwd packages/coverde_cli \
        --tag-format '{name}-v{version}' \
        --scopes coverde-cli \
-       --commit-types feat,fix,docs,refactor,perf,test,build,chore \
+       --commit-types feat,fix,docs,refactor,perf,style,test,build,chore \
        --bumps-major '' \
        --bumps-minor feat!,fix! \
        --bumps-patch feat,fix \
-       --bumps-build docs,refactor,perf,test,build,chore
+       --bumps-build docs,refactor,perf,style,test,build,chore
      ```
      Add `--pre dev` for a `dev` pre-release. `--pre` wins over `RELEASE_PRE` when both are set.
 3. **Review the release PR.** Confirm version, changelog, and generated `packageVersion`.
@@ -184,7 +184,7 @@ Regular [Dart CI](.github/workflows/ci.yaml) does not run `release.check` or pub
 - `--bumps-major` empty — resolve never produces `1.0.0`
 - breaking `feat` / `fix` (`feat!`, `fix!`, or a `BREAKING CHANGE` footer) → minor (`0.4.0` → `0.5.0`, or `0.5.0-dev.1` with `--pre dev`)
 - non-breaking `feat` or `fix` → patch (`0.4.0` → `0.4.1`)
-- `docs`, `refactor`, `perf`, `test`, `build`, `chore` → build (`0.4.0` → `0.4.0+1`)
+- `docs`, `refactor`, `perf`, `style`, `test`, `build`, `chore` → build (`0.4.0` → `0.4.0+1`)
 
 Highest matching component wins. A breaking type not listed as `type!` falls back to `type` (`chore!` still bumps build). A build impact cannot be published as a pre-release. Promoting to 1.x SemVer later is a `release.prepare` flag change (`--bumps-major feat!,fix!`, `--bumps-minor feat`, …).
 
@@ -202,11 +202,11 @@ CI runs the same steps without `--preset ci-pr`: `format.gate` and `analyze.gate
 | `--tag-format` | Embedded value: `'{name}-v{version}'` (for example `coverde-v0.4.1`). |
 | `--scopes` | Embedded value: `coverde-cli`. |
 | `resolve` | The only subcommand. Reads tags and scoped commits, then prints or applies the next version. |
-| `--commit-types` | Embedded value: `feat,fix,docs,refactor,perf,test,build,chore`. Changelog inclusion filter. |
+| `--commit-types` | Embedded value: `feat,fix,docs,refactor,perf,style,test,build,chore`. Changelog inclusion filter. |
 | `--bumps-major` | Embedded value: empty. Types that bump major. Required; empty opts out of `1.0.0`. |
 | `--bumps-minor` | Embedded value: `feat!,fix!`. Types that bump minor. Required. |
 | `--bumps-patch` | Embedded value: `feat,fix`. Types that bump patch. Required. |
-| `--bumps-build` | Embedded value: `docs,refactor,perf,test,build,chore`. Types that bump `+N`. Required. |
+| `--bumps-build` | Embedded value: `docs,refactor,perf,style,test,build,chore`. Types that bump `+N`. Required. |
 | `--pre` | Optional suffix such as `dev`. Omit for a stable release. `RELEASE_PRE` is used when the flag is omitted. |
 | `--allow-unsafe-bump` | Allow a pubspec version that is neither the stable release nor a pre-release channel head. A stable tag is still required. |
 | `--apply` | Write `pubspec.yaml` and prepend `CHANGELOG.md`. Always passed by `release.prepare`. |

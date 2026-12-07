@@ -36,7 +36,7 @@ jobs:
       # stays current; changing the tool on main does not change this job
       # until this tag changes. The tag keeps that commit reachable after a
       # squash merge.
-      PREPARE_TOOL_REF: t-prepare-package-release-v1
+      PREPARE_TOOL_REF: t-prepare-package-release-v2
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -83,11 +83,11 @@ jobs:
             --cwd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}" \
             --tag-format '{name}-v{version}' \
             --scopes coverde-cli \
-            --commit-types feat,fix,docs,refactor,perf,test,build,chore \
+            --commit-types feat,fix,docs,refactor,perf,style,test,build,chore \
             --bumps-major= \
             --bumps-minor feat!,fix! \
             --bumps-patch feat,fix \
-            --bumps-build docs,refactor,perf,test,build,chore \
+            --bumps-build docs,refactor,perf,style,test,build,chore \
             --apply
           (
             cd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}"
