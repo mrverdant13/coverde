@@ -1,6 +1,27 @@
+## 0.5.0-dev.1
+
+- **BREAKING FEAT**: require Dart 3.10 ([#385](https://github.com/mrverdant13/coverde/issues/385)). ([ec269d88](https://github.com/mrverdant13/coverde/commit/ec269d88a25661bb0e2ab56859eced765674afa9))
+- **BREAKING FEAT**: remove the deprecated `filter` command ([#389](https://github.com/mrverdant13/coverde/issues/389)). ([b647a832](https://github.com/mrverdant13/coverde/commit/b647a8328f5d5d92e4ad57544b2cdca204af6540))
+- **BREAKING FEAT**: replace `report` with `report lcov-html` ([#390](https://github.com/mrverdant13/coverde/issues/390), [#409](https://github.com/mrverdant13/coverde/issues/409), [#410](https://github.com/mrverdant13/coverde/issues/410), [#411](https://github.com/mrverdant13/coverde/issues/411)). ([a75308d3](https://github.com/mrverdant13/coverde/commit/a75308d37a610806b401d059a137aeb45bc5509e) , [0e15b617](https://github.com/mrverdant13/coverde/commit/0e15b6176db6bbab7df9663281dc66cfbc614dd6), [9d2ec083](https://github.com/mrverdant13/coverde/commit/9d2ec0834d238530a9490c625225ee161a1fd78d), [41136ffa](https://github.com/mrverdant13/coverde/commit/41136ffab57f12b359c77ae37115dedaf3f6310f))
+- **BREAKING FEAT**: replace `value` with `report console` ([#391](https://github.com/mrverdant13/coverde/issues/391)). ([90e7bf0f](https://github.com/mrverdant13/coverde/commit/90e7bf0f7f6fcc62112642e59d12578146b5c997))
+- **BREAKING FEAT**: show uncovered lines from `check` ([#393](https://github.com/mrverdant13/coverde/issues/393)). ([719d9eeb](https://github.com/mrverdant13/coverde/commit/719d9eebc9223051a58e493e206b0d382e3d3018))
+- **BREAKING FEAT**: add `report custom` ([#383](https://github.com/mrverdant13/coverde/issues/383)). ([209cfa09](https://github.com/mrverdant13/coverde/commit/209cfa097cd1f9b9a0f18add2bd4a9319d6eeb82), [#394](https://github.com/mrverdant13/coverde/issues/394)). ([6c601ba9](https://github.com/mrverdant13/coverde/commit/6c601ba98a3c1d23b64ad23f1d6fbb03a0eebea2))
+- **BREAKING FEAT**: add `--verbose` and make update checks a flag ([#422](https://github.com/mrverdant13/coverde/issues/422)). ([d04b6702](https://github.com/mrverdant13/coverde/commit/d04b6702ddcb5ee3f41884f8c996c42197135b33))
+- **FEAT**: load a transform preset from another `coverde.yaml` ([#363](https://github.com/mrverdant13/coverde/issues/363)). ([477afcad](https://github.com/mrverdant13/coverde/commit/477afcad7354a0f2773d84dfda45889e214246d3))
+- **FEAT**: select coverage thresholds by name ([#368](https://github.com/mrverdant13/coverde/issues/368)). ([f6662e76](https://github.com/mrverdant13/coverde/commit/f6662e7648dfa3038896b3f2b11444b90982e4ab))
+- **FEAT**: parse function coverage ([#381](https://github.com/mrverdant13/coverde/issues/381)). ([fdfe69ad](https://github.com/mrverdant13/coverde/commit/fdfe69add45b6102af2527a5f1f51a5116db2893))
+- **FEAT**: parse branch coverage ([#382](https://github.com/mrverdant13/coverde/issues/382)). ([67275b9b](https://github.com/mrverdant13/coverde/commit/67275b9b603ccda26781a06920b0a7ce66efdd72))
+- **FIX**: preserve coverage path context ([#378](https://github.com/mrverdant13/coverde/issues/378)). ([9230b54b](https://github.com/mrverdant13/coverde/commit/9230b54ba6f9450938f4f3ebb4269530fdae43df))
+- **FIX**: merge coverage files that differ only by separator ([#380](https://github.com/mrverdant13/coverde/issues/380)). ([bda139af](https://github.com/mrverdant13/coverde/commit/bda139afca7f84928386ffa1f400f4929b880a31))
+- **FIX**: restore the logger level and reserve negated flag names ([#423](https://github.com/mrverdant13/coverde/issues/423)). ([8d10035d](https://github.com/mrverdant13/coverde/commit/8d10035d7e26e38de327cc82991787c2f98dbfc6))
+- **TEST**: add e2e min-SDK consumer smoke ([#355](https://github.com/mrverdant13/coverde/issues/355)). ([e13f9064](https://github.com/mrverdant13/coverde/commit/e13f90643b40a12ad1e26b6a4ec77487a66f238b))
+- **TEST**: harden `optimize_tests` e2e on Windows ([#388](https://github.com/mrverdant13/coverde/issues/388)). ([03b2ac56](https://github.com/mrverdant13/coverde/commit/03b2ac567a66aece435ee18878a29ed2b2833d0f))
+- **TEST**: prove transform appends wait on the output lock ([#419](https://github.com/mrverdant13/coverde/issues/419)). ([9e853b36](https://github.com/mrverdant13/coverde/commit/9e853b36e6a9570b910dbbb76c5c68b3bf445820))
+- **DOCS**: regenerate README example images ([#400](https://github.com/mrverdant13/coverde/issues/400)). ([34a35700](https://github.com/mrverdant13/coverde/commit/34a35700d73782a0b0b1a72a957ba5f0290d0deb))
+
 ## 0.4.1
 
- - **FEAT**: add wider support for analyzer v12-v14 ([#320](https://github.com/mrverdant13/coverde/issues/320)). ([7f9d154c](https://github.com/mrverdant13/coverde/commit/7f9d154c6eb9eb3de74c0f09298770e5c58d3810))
+- **FEAT**: add wider support for analyzer v12-v14 ([#320](https://github.com/mrverdant13/coverde/issues/320)). ([7f9d154c](https://github.com/mrverdant13/coverde/commit/7f9d154c6eb9eb3de74c0f09298770e5c58d3810))
 
 ## 0.4.0
 
