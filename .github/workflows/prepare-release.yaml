@@ -35,7 +35,7 @@ jobs:
       # Commit of tools/prepare_package_release this job runs. The main
       # checkout stays current; changing the tool on main does not change
       # this job until this SHA changes.
-      PREPARE_TOOL_SHA: 7abdd53d244379215d468ebc1a266a34a38fb04b
+      PREPARE_TOOL_SHA: e9880e4e564482c5ae379402760af91d06c762bf
     steps:
       - name: Check out main
         uses: actions/checkout@v7
