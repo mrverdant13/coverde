@@ -154,7 +154,7 @@ Regular [Dart CI](.github/workflows/ci.yaml) does not run `release.check` or pub
 ### Release runbook
 
 1. **Prepare commits on `main`.** Merged work should use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) with scope `coverde-cli` so the prepare tool can include them.
-2. **Prepare the release.** Run **Actions → Prepare Dart package release**, choose `coverde`, and leave **pre** empty for a stable release or set it to a suffix such as `dev`. The workflow checks out `main`, sets `RELEASE_PRE` from that input, and runs the prepare tool at the commit named in [prepare-release.yaml](.github/workflows/prepare-release.yaml) (`9a4154ab4c26ebf98ca66f6912120d64db3dd359`). It prepends a changelog, regenerates `package_data.dart`, then commits those files. It pushes `coverde/chore/release-<version>` and opens a PR titled `chore(coverde): release <version>`.
+2. **Prepare the release.** Run **Actions → Prepare Dart package release**, choose `coverde`, and leave **pre** empty for a stable release or set it to a suffix such as `dev`. The workflow checks out `main`, sets `RELEASE_PRE` from that input, and runs the prepare tool at the commit named in [prepare-release.yaml](.github/workflows/prepare-release.yaml) (`e9880e4e564482c5ae379402760af91d06c762bf`). It prepends a changelog, regenerates `package_data.dart`, then commits those files. It pushes `coverde/chore/release-<version>` and opens a PR titled `chore(coverde): release <version>`.
    - **Local writes:** `RIPPLE_PACKAGES=coverde ripple run release.prepare` (set `RELEASE_PRE=dev` for a `dev` pre-release)
    - **Local preview (dry-run):**
      ```bash

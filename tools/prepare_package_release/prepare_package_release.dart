@@ -854,7 +854,8 @@ String formatChangelogBullet(
   ConventionalCommit commit, {
   ChangelogLinkContext? linkContext,
 }) {
-  final label = changelogTypeLabel(commit.type);
+  final typeLabel = changelogTypeLabel(commit.type);
+  final label = hasBreakingChange(commit) ? 'BREAKING $typeLabel' : typeLabel;
   var description = commit.description.trim();
   final issueBase = linkContext?.issueBase;
   if (issueBase != null) {
@@ -888,9 +889,59 @@ String? _commitShaLinkFromGitSha(String? sha, String? commitBase) {
   return formatCommitShaMarkdownLink(fullSha: sha, commitBase: commitBase);
 }
 
+/// Changelog groups, first to last. Later types keep their input order.
+const _changelogTypeOrder = <String>[
+  'feat',
+  'fix',
+  'test',
+  'docs',
+  'refactor',
+  'perf',
+  'style',
+  'build',
+  'chore',
+  'ci',
+];
+
+int _changelogTypeRank(String type) {
+  final index = _changelogTypeOrder.indexOf(type);
+  if (index < 0) {
+    return _changelogTypeOrder.length;
+  }
+  return index;
+}
+
+/// Groups [commits] by type. Breaking entries lead each type.
+///
+/// Within the breaking and non-breaking parts of a type, order stays as given.
+List<ConventionalCommit> _orderChangelogCommits(
+  List<ConventionalCommit> commits,
+) {
+  final ranked = [
+    for (var index = 0; index < commits.length; index++)
+      (index: index, commit: commits[index]),
+  ]..sort((a, b) {
+      final rankCompare = _changelogTypeRank(
+        a.commit.type,
+      ).compareTo(_changelogTypeRank(b.commit.type));
+      if (rankCompare != 0) {
+        return rankCompare;
+      }
+      final aBreaking = hasBreakingChange(a.commit);
+      final bBreaking = hasBreakingChange(b.commit);
+      if (aBreaking != bBreaking) {
+        return aBreaking ? -1 : 1;
+      }
+      return a.index.compareTo(b.index);
+    });
+  return [for (final entry in ranked) entry.commit];
+}
+
 /// Builds a `## <version>` changelog section from [commits].
 ///
-/// Returns a structured error when [commits] is empty.
+/// Entries are grouped `feat`, `fix`, `test`, then `docs` with the remaining
+/// types. Breaking entries lead each group. Returns a structured error when
+/// [commits] is empty.
 ({String? section, String? errorMessage}) buildChangelogSection({
   required String version,
   required List<ConventionalCommit> commits,
@@ -915,7 +966,7 @@ String? _commitShaLinkFromGitSha(String? sha, String? commitBase) {
   final lines = <String>[
     '## $version',
     '',
-    for (final commit in commits)
+    for (final commit in _orderChangelogCommits(commits))
       formatChangelogBullet(commit, linkContext: linkContext),
   ];
 

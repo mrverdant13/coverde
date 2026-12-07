@@ -1132,6 +1132,37 @@ issue_tracker: https://github.com/example/clay/issues
       );
     });
 
+    test('prefixes a breaking type from the subject marker', () {
+      const commit = ConventionalCommit(
+        type: 'feat',
+        scopes: ['coverde-cli'],
+        description: 'add verbose output',
+        subject: 'feat(coverde-cli)!: add verbose output',
+        isBreakingChange: true,
+      );
+
+      expect(
+        formatChangelogBullet(commit),
+        ' - **BREAKING FEAT**: add verbose output.',
+      );
+    });
+
+    test('prefixes a breaking type from a BREAKING CHANGE footer', () {
+      const commit = ConventionalCommit(
+        type: 'fix',
+        scopes: ['coverde-cli'],
+        description: 'restore the logger level',
+        subject: 'fix(coverde-cli): restore the logger level',
+        isBreakingChange: false,
+        body: 'BREAKING CHANGE: quiet loggers stay quiet.',
+      );
+
+      expect(
+        formatChangelogBullet(commit),
+        ' - **BREAKING FIX**: restore the logger level.',
+      );
+    });
+
     test('adds trailing period for plain descriptions', () {
       const commit = ConventionalCommit(
         type: 'docs',
@@ -1164,6 +1195,105 @@ issue_tracker: https://github.com/example/clay/issues
   });
 
   group('buildChangelogSection', () {
+    test('groups features and fixes, then tests, then docs with the rest', () {
+      ConventionalCommit entry(String type, String description) {
+        return ConventionalCommit(
+          type: type,
+          scopes: const ['coverde-cli'],
+          description: description,
+          subject: '$type(coverde-cli): $description',
+          isBreakingChange: false,
+        );
+      }
+
+      final result = buildChangelogSection(
+        version: '0.5.0-dev.1',
+        commits: [
+          entry('test', 'cover the lock'),
+          entry('fix', 'restore the logger'),
+          entry('feat', 'add verbose output'),
+          entry('chore', 'bump build'),
+          entry('docs', 'document the flag'),
+          entry('refactor', 'rename the parser'),
+          entry('feat', 'parse branch coverage'),
+        ],
+      );
+
+      expect(result.errorMessage, isNull);
+      expect(
+        result.section,
+        '## 0.5.0-dev.1\n\n'
+        ' - **FEAT**: add verbose output.\n'
+        ' - **FEAT**: parse branch coverage.\n'
+        ' - **FIX**: restore the logger.\n'
+        ' - **TEST**: cover the lock.\n'
+        ' - **DOCS**: document the flag.\n'
+        ' - **REFACTOR**: rename the parser.\n'
+        ' - **CHORE**: bump build.',
+      );
+    });
+
+    test('lists breaking entries before other entries of the same type', () {
+      ConventionalCommit entry(
+        String type,
+        String description, {
+        bool isBreakingChange = false,
+        String? body,
+      }) {
+        final bang = isBreakingChange ? '!' : '';
+        return ConventionalCommit(
+          type: type,
+          scopes: const ['coverde-cli'],
+          description: description,
+          subject: '$type$bang(coverde-cli): $description',
+          isBreakingChange: isBreakingChange,
+          body: body,
+        );
+      }
+
+      final result = buildChangelogSection(
+        version: '0.5.0-dev.1',
+        commits: [
+          entry('feat', 'add verbose output'),
+          entry('fix', 'restore the logger'),
+          entry(
+            'feat',
+            'replace the report command',
+            isBreakingChange: true,
+          ),
+          entry(
+            'feat',
+            'drop the quiet flag',
+            body: 'BREAKING CHANGE: quiet loggers stay quiet.',
+          ),
+          entry(
+            'fix',
+            'reject empty paths',
+            isBreakingChange: true,
+          ),
+          entry('refactor', 'rename the parser'),
+          entry(
+            'refactor',
+            'remove the old parser',
+            isBreakingChange: true,
+          ),
+        ],
+      );
+
+      expect(result.errorMessage, isNull);
+      expect(
+        result.section,
+        '## 0.5.0-dev.1\n\n'
+        ' - **BREAKING FEAT**: replace the report command.\n'
+        ' - **BREAKING FEAT**: drop the quiet flag.\n'
+        ' - **FEAT**: add verbose output.\n'
+        ' - **BREAKING FIX**: reject empty paths.\n'
+        ' - **FIX**: restore the logger.\n'
+        ' - **BREAKING REFACTOR**: remove the old parser.\n'
+        ' - **REFACTOR**: rename the parser.',
+      );
+    });
+
     test('returns structured error when commit list is empty', () {
       final result = buildChangelogSection(
         version: '0.0.1-dev.3',
