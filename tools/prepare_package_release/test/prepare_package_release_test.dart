@@ -1132,6 +1132,37 @@ issue_tracker: https://github.com/example/clay/issues
       );
     });
 
+    test('prefixes a breaking type from the subject marker', () {
+      const commit = ConventionalCommit(
+        type: 'feat',
+        scopes: ['coverde-cli'],
+        description: 'add verbose output',
+        subject: 'feat(coverde-cli)!: add verbose output',
+        isBreakingChange: true,
+      );
+
+      expect(
+        formatChangelogBullet(commit),
+        ' - **BREAKING FEAT**: add verbose output.',
+      );
+    });
+
+    test('prefixes a breaking type from a BREAKING CHANGE footer', () {
+      const commit = ConventionalCommit(
+        type: 'fix',
+        scopes: ['coverde-cli'],
+        description: 'restore the logger level',
+        subject: 'fix(coverde-cli): restore the logger level',
+        isBreakingChange: false,
+        body: 'BREAKING CHANGE: quiet loggers stay quiet.',
+      );
+
+      expect(
+        formatChangelogBullet(commit),
+        ' - **BREAKING FIX**: restore the logger level.',
+      );
+    });
+
     test('adds trailing period for plain descriptions', () {
       const commit = ConventionalCommit(
         type: 'docs',

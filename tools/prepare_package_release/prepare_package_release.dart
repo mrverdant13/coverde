@@ -854,7 +854,8 @@ String formatChangelogBullet(
   ConventionalCommit commit, {
   ChangelogLinkContext? linkContext,
 }) {
-  final label = changelogTypeLabel(commit.type);
+  final typeLabel = changelogTypeLabel(commit.type);
+  final label = hasBreakingChange(commit) ? 'BREAKING $typeLabel' : typeLabel;
   var description = commit.description.trim();
   final issueBase = linkContext?.issueBase;
   if (issueBase != null) {
