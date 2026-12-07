@@ -1195,6 +1195,44 @@ issue_tracker: https://github.com/example/clay/issues
   });
 
   group('buildChangelogSection', () {
+    test('groups features and fixes, then tests, then docs with the rest', () {
+      ConventionalCommit entry(String type, String description) {
+        return ConventionalCommit(
+          type: type,
+          scopes: const ['coverde-cli'],
+          description: description,
+          subject: '$type(coverde-cli): $description',
+          isBreakingChange: false,
+        );
+      }
+
+      final result = buildChangelogSection(
+        version: '0.5.0-dev.1',
+        commits: [
+          entry('test', 'cover the lock'),
+          entry('fix', 'restore the logger'),
+          entry('feat', 'add verbose output'),
+          entry('chore', 'bump build'),
+          entry('docs', 'document the flag'),
+          entry('refactor', 'rename the parser'),
+          entry('feat', 'parse branch coverage'),
+        ],
+      );
+
+      expect(result.errorMessage, isNull);
+      expect(
+        result.section,
+        '## 0.5.0-dev.1\n\n'
+        ' - **FEAT**: add verbose output.\n'
+        ' - **FEAT**: parse branch coverage.\n'
+        ' - **FIX**: restore the logger.\n'
+        ' - **TEST**: cover the lock.\n'
+        ' - **DOCS**: document the flag.\n'
+        ' - **REFACTOR**: rename the parser.\n'
+        ' - **CHORE**: bump build.',
+      );
+    });
+
     test('returns structured error when commit list is empty', () {
       final result = buildChangelogSection(
         version: '0.0.1-dev.3',
