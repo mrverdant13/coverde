@@ -1,5 +1,5 @@
 # Opens a version-bump release PR for coverde via workflow_dispatch.
-# Runs ripple release.prepare, pushes coverde/chore/release-<version>, and opens a PR.
+# Runs the pinned prepare tool, pushes coverde/chore/release-<version>, and opens a PR.
 # Does not publish to pub.dev or create git tags.
 name: Prepare Dart package release
 
@@ -27,6 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PACKAGE_DIR: packages/coverde_cli
+      # Commit of tools/prepare_package_release this job runs. The main
+      # checkout stays current; changing the tool on main does not change
+      # this job until this SHA changes.
+      PREPARE_TOOL_SHA: 8d10035d7e26e38de327cc82991787c2f98dbfc6
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -51,8 +55,35 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Check out pinned prepare tool
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "${PREPARE_TOOL_SHA}^{commit}" 2>/dev/null; then
+            git fetch --depth=1 origin "$PREPARE_TOOL_SHA"
+          fi
+          git worktree add --detach "${RUNNER_TEMP}/prepare-tool" "$PREPARE_TOOL_SHA"
+          (
+            cd "${RUNNER_TEMP}/prepare-tool/tools/prepare_package_release"
+            dart pub get
+          )
+
       - name: Bump version and changelog
-        run: RIPPLE_PACKAGES=${{ inputs.package }} ripple run release.prepare
+        run: |
+          set -euo pipefail
+          dart run "${RUNNER_TEMP}/prepare-tool/tools/prepare_package_release/prepare_package_release.dart" \
+            --cwd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}" \
+            --tag-format '{name}-v{version}' \
+            --scopes coverde-cli \
+            --commit-types feat,fix,docs,refactor,perf,test,build,chore \
+            --major-types= \
+            --minor-types feat!,fix! \
+            --patch-types feat,fix \
+            --build-types docs,refactor,perf,test,build,chore \
+            --apply
+          (
+            cd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}"
+            dart run build_runner build --delete-conflicting-outputs
+          )
 
       - name: Read release version
         id: version
@@ -105,7 +136,7 @@ jobs:
 
           Automated version bump for \`${package}\` via the **Prepare Dart package release** workflow.
 
-          - Entry point: \`RIPPLE_PACKAGES=${package} ripple run release.prepare\`
-          - Version bump: \`tools/prepare_package_release/prepare_package_release.dart\` auto-bump from scoped conventional commits
+          - Prepare tool commit: \`${PREPARE_TOOL_SHA}\`
+          - Version bump: auto-bump from scoped conventional commits
           - Changelog: commits scoped \`coverde-cli\` since the latest \`coverde-v<version>\` tag
           EOF
