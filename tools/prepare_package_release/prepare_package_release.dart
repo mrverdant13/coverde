@@ -889,9 +889,51 @@ String? _commitShaLinkFromGitSha(String? sha, String? commitBase) {
   return formatCommitShaMarkdownLink(fullSha: sha, commitBase: commitBase);
 }
 
+/// Changelog groups, first to last. Later types keep their input order.
+const _changelogTypeOrder = <String>[
+  'feat',
+  'fix',
+  'docs',
+  'test',
+  'refactor',
+  'perf',
+  'style',
+  'build',
+  'chore',
+  'ci',
+];
+
+int _changelogTypeRank(String type) {
+  final index = _changelogTypeOrder.indexOf(type);
+  if (index < 0) {
+    return _changelogTypeOrder.length;
+  }
+  return index;
+}
+
+/// Groups [commits] by type. Order within a type stays as given.
+List<ConventionalCommit> _orderChangelogCommits(
+  List<ConventionalCommit> commits,
+) {
+  final ranked = [
+    for (var index = 0; index < commits.length; index++)
+      (index: index, commit: commits[index]),
+  ]..sort((a, b) {
+      final rankCompare = _changelogTypeRank(
+        a.commit.type,
+      ).compareTo(_changelogTypeRank(b.commit.type));
+      if (rankCompare != 0) {
+        return rankCompare;
+      }
+      return a.index.compareTo(b.index);
+    });
+  return [for (final entry in ranked) entry.commit];
+}
+
 /// Builds a `## <version>` changelog section from [commits].
 ///
-/// Returns a structured error when [commits] is empty.
+/// Entries are grouped `feat`, `fix`, `docs`, `test`, then the remaining
+/// types. Returns a structured error when [commits] is empty.
 ({String? section, String? errorMessage}) buildChangelogSection({
   required String version,
   required List<ConventionalCommit> commits,
@@ -916,7 +958,7 @@ String? _commitShaLinkFromGitSha(String? sha, String? commitBase) {
   final lines = <String>[
     '## $version',
     '',
-    for (final commit in commits)
+    for (final commit in _orderChangelogCommits(commits))
       formatChangelogBullet(commit, linkContext: linkContext),
   ];
 
