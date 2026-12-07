@@ -14,7 +14,15 @@ final _zeroMajorPolicy = AutoVersionBumpPolicy(
   major: {},
   minor: {'feat!', 'fix!'},
   patch: {'feat', 'fix'},
-  buildNumber: {'docs', 'chore'},
+  buildNumber: {
+    'docs',
+    'refactor',
+    'perf',
+    'style',
+    'test',
+    'build',
+    'chore',
+  },
 );
 
 const _channels = {
@@ -58,6 +66,14 @@ void main() {
           'A13',
           stable: '0.4.0',
           commits: ['chore!'],
+          policy: _zeroMajorPolicy,
+          pres: const {},
+          version: '0.4.0+1',
+        ),
+        _Case(
+          'A14',
+          stable: '0.4.0',
+          commits: ['style'],
           policy: _zeroMajorPolicy,
           pres: const {},
           version: '0.4.0+1',

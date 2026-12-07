@@ -10,7 +10,7 @@ const namePlaceholder = '{name}';
 
 /// Semver-shaped segment captured from a tag via [parseVersionFromTag].
 const semverCapturePattern =
-    r'([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)';
+    r'([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)';
 
 /// Characters that are invalid in git ref/tag literal segments.
 final invalidGitRefLiteralPattern = RegExp(

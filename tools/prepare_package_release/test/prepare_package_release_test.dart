@@ -10,14 +10,14 @@ final _zeroMajorPolicy = AutoVersionBumpPolicy(
   major: {},
   minor: {'feat!', 'fix!'},
   patch: {'feat', 'fix'},
-  buildNumber: {'docs', 'refactor', 'perf', 'test', 'build', 'chore'},
+  buildNumber: {'docs', 'refactor', 'perf', 'style', 'test', 'build', 'chore'},
 );
 
 final _semver1Policy = AutoVersionBumpPolicy(
   major: {'feat!', 'fix!'},
   minor: {'feat'},
   patch: {'fix'},
-  buildNumber: {'docs', 'refactor', 'perf', 'test', 'build', 'chore'},
+  buildNumber: {'docs', 'refactor', 'perf', 'style', 'test', 'build', 'chore'},
 );
 
 const _zeroMajorPolicyCliArgs = <String>[
@@ -28,7 +28,7 @@ const _zeroMajorPolicyCliArgs = <String>[
   '--bumps-patch',
   'feat,fix',
   '--bumps-build',
-  'docs,refactor,perf,test,build,chore',
+  'docs,refactor,perf,style,test,build,chore',
 ];
 
 AutoVersionBumpPolicy _policyFromFixture(Map<Object?, Object?> fixture) {
@@ -439,6 +439,32 @@ issue_tracker: https://github.com/example/clay/issues
       );
     });
 
+    test('parses a hyphenated pre-release identifier', () {
+      final version = parseVersionFromTag(
+        tag: 'pkg-v1.2.3-rc-build.1',
+        format: '{name}-v{version}',
+        name: 'pkg',
+      );
+
+      expect(version, Version.parse('1.2.3-rc-build.1'));
+      final channels = groupReleaseChannels([
+        (tag: 'pkg-v1.2.2', version: Version.parse('1.2.2')),
+        (tag: 'pkg-v1.2.3-rc-build.1', version: version!),
+      ]);
+      expect(
+        channels.preReleases['rc-build']!.version,
+        Version.parse('1.2.3-rc-build.1'),
+      );
+      expect(
+        parseVersionFromTag(
+          tag: 'pkg-v1.2.3+exp-1',
+          format: '{name}-v{version}',
+          name: 'pkg',
+        ),
+        Version.parse('1.2.3+exp-1'),
+      );
+    });
+
     test('parses single-package tag', () {
       expect(
         parseVersionFromTag(
@@ -497,7 +523,7 @@ issue_tracker: https://github.com/example/clay/issues
       _gitCreateAnnotatedTag(tempRoot, 'clay_core/0.0.1-dev.2');
       _gitCreateAnnotatedTag(tempRoot, 'clay_cli/0.0.1-dev.9');
       _gitCreateAnnotatedTag(tempRoot, 'clay_core/not-a-version');
-      _gitCreateAnnotatedTag(tempRoot, 'clay_core/0.0.1-dev.2-extra');
+      _gitCreateAnnotatedTag(tempRoot, 'clay_core/0.0.1-dev.2_extra');
 
       final result = resolveLatestTag(
         gitRoot: tempRoot,
