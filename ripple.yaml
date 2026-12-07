@@ -169,10 +169,11 @@ scripts:
 
   release.prepare:
     description: >
-      Bump version and changelog for a single package release. Set
-      RIPPLE_PACKAGES=<package> to scope to one package.
+      Resolve the next version and changelog for a single package release.
+      Set RIPPLE_PACKAGES=<package> to scope to one package. Set RELEASE_PRE
+      to a suffix such as dev for a pre-release; leave it unset for stable.
     exec:
-      - "{{dart}} run ${RIPPLE_ROOT_PATH}/tools/prepare_package_release/prepare_package_release.dart --cwd ${RIPPLE_PACKAGE_PATH} --tag-format '{name}-v{version}' --scopes coverde-cli --commit-types feat,fix,docs,refactor,perf,test,build,chore --major-types= --minor-types feat!,fix! --patch-types feat,fix --build-types docs,refactor,perf,test,build,chore --apply"
+      - "{{dart}} run ${RIPPLE_ROOT_PATH}/tools/prepare_package_release/prepare_package_release.dart resolve --cwd ${RIPPLE_PACKAGE_PATH} --tag-format '{name}-v{version}' --scopes coverde-cli --commit-types feat,fix,docs,refactor,perf,style,test,build,chore --bumps-major= --bumps-minor feat!,fix! --bumps-patch feat,fix --bumps-build docs,refactor,perf,style,test,build,chore --apply"
       - "{{dart}} run build_runner build --delete-conflicting-outputs"
     filters:
       - group: publishable

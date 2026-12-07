@@ -12,6 +12,11 @@ on:
         type: choice
         options:
           - coverde
+      pre:
+        description: Pre-release suffix, such as dev. Leave empty for a stable release.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -30,7 +35,7 @@ jobs:
       # Commit of tools/prepare_package_release this job runs. The main
       # checkout stays current; changing the tool on main does not change
       # this job until this SHA changes.
-      PREPARE_TOOL_SHA: 8d10035d7e26e38de327cc82991787c2f98dbfc6
+      PREPARE_TOOL_SHA: 9a4154ab4c26ebf98ca66f6912120d64db3dd359
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -68,17 +73,20 @@ jobs:
           )
 
       - name: Bump version and changelog
+        env:
+          RELEASE_PRE: ${{ inputs.pre }}
         run: |
           set -euo pipefail
           dart run "${RUNNER_TEMP}/prepare-tool/tools/prepare_package_release/prepare_package_release.dart" \
+            resolve \
             --cwd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}" \
             --tag-format '{name}-v{version}' \
             --scopes coverde-cli \
-            --commit-types feat,fix,docs,refactor,perf,test,build,chore \
-            --major-types= \
-            --minor-types feat!,fix! \
-            --patch-types feat,fix \
-            --build-types docs,refactor,perf,test,build,chore \
+            --commit-types feat,fix,docs,refactor,perf,style,test,build,chore \
+            --bumps-major= \
+            --bumps-minor feat!,fix! \
+            --bumps-patch feat,fix \
+            --bumps-build docs,refactor,perf,style,test,build,chore \
             --apply
           (
             cd "${GITHUB_WORKSPACE}/${PACKAGE_DIR}"
@@ -123,20 +131,27 @@ jobs:
           branch="${{ steps.version.outputs.branch }}"
           version="${{ steps.version.outputs.value }}"
           package="${{ inputs.package }}"
+          pre="${{ inputs.pre }}"
 
           git checkout -b "$branch"
           git push --set-upstream origin "$branch"
 
-          gh pr create \
-            --base main \
-            --head "$branch" \
-            --title "chore(${package}): release ${version}" \
-            --body-file - <<EOF
+          body=$(cat <<EOF
           ## Release PR
 
           Automated version bump for \`${package}\` via the **Prepare Dart package release** workflow.
 
           - Prepare tool commit: \`${PREPARE_TOOL_SHA}\`
-          - Version bump: auto-bump from scoped conventional commits
-          - Changelog: commits scoped \`coverde-cli\` since the latest \`coverde-v<version>\` tag
+          - Version: \`resolve\` from scoped conventional commits since the stable tag
+          - Changelog: commits scoped \`coverde-cli\` since the stable tag, or since the suffix tag when that channel already exists
           EOF
+          )
+          if [[ -n "$pre" ]]; then
+            body="${body}"$'\n'"          - Pre-release suffix: \`${pre}\`"
+          fi
+
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore(${package}): release ${version}" \
+            --body "$body"
