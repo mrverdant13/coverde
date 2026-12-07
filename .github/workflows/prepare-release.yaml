@@ -32,11 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PACKAGE_DIR: packages/coverde_cli
-      # Tag of tools/prepare_package_release this job runs. The main checkout
-      # stays current; changing the tool on main does not change this job
-      # until this tag changes. The tag keeps that commit reachable after a
-      # squash merge.
-      PREPARE_TOOL_REF: t-prepare-package-release-v2
+      # Commit of tools/prepare_package_release this job runs. The main
+      # checkout stays current; changing the tool on main does not change
+      # this job until this SHA changes.
+      PREPARE_TOOL_SHA: 9a4154ab4c26ebf98ca66f6912120d64db3dd359
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -64,10 +63,10 @@ jobs:
       - name: Check out pinned prepare tool
         run: |
           set -euo pipefail
-          if ! git rev-parse --verify --quiet "${PREPARE_TOOL_REF}^{commit}" >/dev/null; then
-            git fetch --depth=1 origin "refs/tags/${PREPARE_TOOL_REF}:refs/tags/${PREPARE_TOOL_REF}"
+          if ! git cat-file -e "${PREPARE_TOOL_SHA}^{commit}" 2>/dev/null; then
+            git fetch --depth=1 origin "$PREPARE_TOOL_SHA"
           fi
-          git worktree add --detach "${RUNNER_TEMP}/prepare-tool" "$PREPARE_TOOL_REF"
+          git worktree add --detach "${RUNNER_TEMP}/prepare-tool" "$PREPARE_TOOL_SHA"
           (
             cd "${RUNNER_TEMP}/prepare-tool/tools/prepare_package_release"
             dart pub get
@@ -142,7 +141,7 @@ jobs:
 
           Automated version bump for \`${package}\` via the **Prepare Dart package release** workflow.
 
-          - Prepare tool: \`${PREPARE_TOOL_REF}\`
+          - Prepare tool commit: \`${PREPARE_TOOL_SHA}\`
           - Version: \`resolve\` from scoped conventional commits since the stable tag
           - Changelog: commits scoped \`coverde-cli\` since the stable tag, or since the suffix tag when that channel already exists
           EOF
