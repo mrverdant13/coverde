@@ -1,6 +1,8 @@
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
+import 'package:coverde/src/execution_scope/platform_snapshot.dart';
+import 'package:coverde/src/execution_scope/resolve_cli_execution_scope.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:logging/logging.dart' as logging;
 import 'package:mason_logger/mason_logger.dart';
@@ -148,19 +150,22 @@ class CoverdeCommandRunner extends CommandRunner<void> {
   }
 
   void _logPlatform() {
+    final snapshot = PlatformSnapshot.current();
+    final scope = resolveCliExecutionScope(snapshot);
     log.finest(
       [
-        'executable: ${Platform.executable}',
-        'executableArguments: ${Platform.executableArguments.join(' ')}',
-        'localeName: ${Platform.localeName}',
-        'localHostname: ${Platform.localHostname}',
-        'numberOfProcessors: ${Platform.numberOfProcessors}',
-        'operatingSystem: ${Platform.operatingSystem}',
-        'operatingSystemVersion: ${Platform.operatingSystemVersion}',
-        'packageConfig: ${Platform.packageConfig}',
-        'resolvedExecutable: ${Platform.resolvedExecutable}',
-        'script: ${Platform.script}',
-        'version: ${Platform.version}',
+        'executable: ${snapshot.executable}',
+        'executableArguments: ${snapshot.executableArguments.join(' ')}',
+        'localeName: ${snapshot.localeName}',
+        'localHostname: ${snapshot.localHostname}',
+        'numberOfProcessors: ${snapshot.numberOfProcessors}',
+        'operatingSystem: ${snapshot.operatingSystem}',
+        'operatingSystemVersion: ${snapshot.operatingSystemVersion}',
+        'packageConfig: ${snapshot.packageConfig}',
+        'resolvedExecutable: ${snapshot.resolvedExecutable}',
+        'script: ${snapshot.script}',
+        'version: ${snapshot.version}',
+        ...scope.logLines,
       ].join('\n'),
     );
   }
