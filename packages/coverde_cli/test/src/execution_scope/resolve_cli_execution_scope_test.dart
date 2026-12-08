@@ -8,7 +8,7 @@ import 'package:universal_io/io.dart';
 void main() {
   group('resolveCliExecutionScope', () {
     test('a hosted install reads the bundle lockfile', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       expect(
         _lines(
           resolved: resolved,
@@ -35,7 +35,11 @@ void main() {
 
     test('a git install reads the bundle lockfile', () {
       const sha = 'd1aedbf4497f0e71cc149df9fdb1d31361d74984';
-      final resolved = _bundle(kind: 'git', id: sha, executable: 'coverde.exe');
+      final resolved = _bundle(
+        kind: 'git',
+        id: [sha],
+        executable: 'coverde.exe',
+      );
       expect(
         _lines(
           resolved: resolved,
@@ -60,6 +64,91 @@ void main() {
           'path: .',
           'ref: main',
           'resolved-ref: $sha',
+          'url: https://github.com/org/repo.git',
+        ],
+      );
+    });
+
+    test('a git ref with a slash stays a git bundle', () {
+      final resolved = _bundle(kind: 'git', id: const ['feature', 'branch']);
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {
+                'path': '.',
+                'ref': 'feature/branch',
+                'resolved-ref': 'abc',
+                'url': 'https://github.com/org/repo.git',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: .',
+          'ref: feature/branch',
+          'resolved-ref: abc',
+          'url: https://github.com/org/repo.git',
+        ],
+      );
+    });
+
+    test('a git ref named local stays a git bundle', () {
+      final resolved = _bundle(kind: 'git', id: const ['local']);
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {'url': 'https://github.com/org/repo.git'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://github.com/org/repo.git',
+        ],
+      );
+    });
+
+    test('the outermost app-bundles directory identifies the bundle', () {
+      final resolved = p.joinAll([
+        'app-bundles',
+        'coverde',
+        'git',
+        'app-bundles',
+        'other',
+        'hosted',
+        '1.0.0',
+        'bundle',
+        'bin',
+        'coverde',
+      ]);
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {'url': 'https://github.com/org/repo.git'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
           'url: https://github.com/org/repo.git',
         ],
       );
@@ -91,7 +180,9 @@ void main() {
     });
 
     test('an absolute file URI is an install launcher', () {
-      final resolved = p.absolute(_bundle(kind: 'hosted', id: '0.5.0-dev.1'));
+      final resolved = p.absolute(
+        _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']),
+      );
       expect(
         _lines(
           resolved: resolved,
@@ -114,7 +205,7 @@ void main() {
     });
 
     test('a logged source url drops an embedded password', () {
-      final resolved = _bundle(kind: 'git', id: 'abc');
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
       expect(
         _lines(
           resolved: resolved,
@@ -138,7 +229,7 @@ void main() {
     });
 
     test('an https token is removed even without a password separator', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       const tokenUrl = 'https://ghp_example@github.com/org/repo.git';
       expect(
         _lines(
@@ -161,7 +252,7 @@ void main() {
     });
 
     test('a source url that cannot be parsed omits the url line', () {
-      final resolved = _bundle(kind: 'git', id: 'abc');
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
       expect(
         _lines(
           resolved: resolved,
@@ -182,7 +273,7 @@ void main() {
     });
 
     test('a source url without a password is logged unchanged', () {
-      final resolved = _bundle(kind: 'git', id: 'abc');
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
       for (final url in [
         'ssh://git@github.com/org/repo.git',
         'git@github.com:org/repo.git',
@@ -209,7 +300,7 @@ void main() {
     });
 
     test('an empty description field is omitted', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       expect(
         _lines(
           resolved: resolved,
@@ -278,7 +369,7 @@ packages:
 
     test('a directory marker that disagrees with the lockfile drops '
         'the source', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       expect(
         _lines(
           resolved: resolved,
@@ -298,7 +389,7 @@ packages:
     });
 
     test('a missing direct main entry uses the sibling pubspec', () {
-      final resolved = _bundle(kind: 'git', id: 'abc');
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
       final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
       expect(
         _lines(
@@ -334,7 +425,7 @@ packages:
     });
 
     test('an unreadable lockfile falls back to the pubspec', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
       expect(
         _lines(
@@ -350,7 +441,7 @@ packages:
 
     test('a lockfile that is not a package map keeps the directory '
         'source', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       const locks = [
         'hello\n',
         'packages: hello\n',
@@ -368,7 +459,7 @@ packages:
     });
 
     test('an unparsable version omits the version line', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       expect(
         _lines(
           resolved: resolved,
@@ -416,7 +507,7 @@ packages:
     });
 
     test('a bundle executable without the install launcher', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       final lines = _lines(
         resolved: resolved,
         script: resolved,
@@ -465,7 +556,7 @@ packages:
     });
 
     test('a different executable name is unknown', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       expect(_lines(resolved: resolved, script: _launcher('other')), [
         'executionScope: unknown',
       ]);
@@ -478,7 +569,7 @@ packages:
     });
 
     test('a script URI that is not a file path is unknown', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       for (final script in [
         'org-dartlang-app:///install/bin/coverde',
         'file:///install/bin/coverde?x=1',
@@ -491,7 +582,7 @@ packages:
     });
 
     test('a file URI with an authority does not abort resolution', () {
-      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       final lines = _lines(
         resolved: resolved,
         scriptUri: Uri.parse('file://host/install/bin/coverde'),
@@ -509,6 +600,25 @@ packages:
         p.join('a', 'b', 'c', 'other', 'bin', 'coverde'),
         p.join('pkg', 'coverde', 'local', 'bundle', 'bin', 'coverde'),
         p.join('app-bundles', 'coverde', 'hosted', 'bundle', 'bin', 'coverde'),
+        p.join('app-bundles', 'coverde'),
+        p.join(
+          'app-bundles',
+          'coverde',
+          'hosted',
+          '1.0.0',
+          'other',
+          'bin',
+          'coverde',
+        ),
+        p.join(
+          'app-bundles',
+          'coverde',
+          'local',
+          'extra',
+          'bundle',
+          'bin',
+          'coverde',
+        ),
         p.join(
           'app-bundles',
           'coverde',
@@ -630,7 +740,7 @@ String _launcher([String name = 'coverde']) => p.join('install', 'bin', name);
 
 String _bundle({
   required String kind,
-  String? id,
+  List<String> id = const [],
   String executable = 'coverde',
 }) {
   return p.joinAll([
@@ -638,7 +748,7 @@ String _bundle({
     'app-bundles',
     'coverde',
     kind,
-    ?id,
+    ...id,
     'bundle',
     'bin',
     executable,

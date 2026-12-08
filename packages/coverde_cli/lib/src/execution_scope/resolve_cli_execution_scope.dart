@@ -105,24 +105,38 @@ _Bundle? _bundle(String filePath) {
     return null;
   }
   final executable = _plainExecutable(segments.last);
-  if (segments[segments.length - 4] == 'local') {
-    if (segments[segments.length - 6] != 'app-bundles') return null;
-    return _Bundle(
-      package: segments[segments.length - 5],
-      executable: executable,
-      lockDirectory: p.joinAll(segments.sublist(0, segments.length - 3)),
-      marker: _Marker.local,
-    );
+  for (var index = 0; index < segments.length - 5; index++) {
+    final bundle = _bundleAt(segments, index, executable);
+    if (bundle != null) return bundle;
   }
-  if (segments.length < 7) return null;
-  final kind = segments[segments.length - 5];
-  if (kind != 'hosted' && kind != 'git') return null;
-  if (segments[segments.length - 7] != 'app-bundles') return null;
+  return null;
+}
+
+/// [index] points at an `app-bundles` segment. The path ends in `bundle/bin`.
+///
+/// A git ref or hosted version may contain slashes. `local` has no id segment,
+/// so a ref whose last segment is `local` stays a git bundle.
+_Bundle? _bundleAt(List<String> segments, int index, String executable) {
+  if (segments[index] != 'app-bundles') return null;
+  final marker = switch (segments[index + 2]) {
+    'hosted' => _Marker.hosted,
+    'git' => _Marker.git,
+    'local' => _Marker.local,
+    _ => null,
+  };
+  if (marker == null) return null;
+  final bundleIndex = segments.length - 3;
+  final middle = bundleIndex - (index + 3);
+  if (marker == _Marker.local) {
+    if (middle != 0) return null;
+  } else if (middle < 1) {
+    return null;
+  }
   return _Bundle(
-    package: segments[segments.length - 6],
+    package: segments[index + 1],
     executable: executable,
-    lockDirectory: p.joinAll(segments.sublist(0, segments.length - 3)),
-    marker: kind == 'hosted' ? _Marker.hosted : _Marker.git,
+    lockDirectory: p.joinAll(segments.sublist(0, bundleIndex)),
+    marker: marker,
   );
 }
 
