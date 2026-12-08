@@ -335,6 +335,51 @@ packages:
       ]);
     });
 
+    test('an https token is removed even without a password separator', () {
+      final root = p.join('cache', 'global_packages', 'coverde');
+      final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
+      const lock = '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description:
+      url: "https://ghp_example@github.com/org/repo.git"
+      ref: "main"
+    source: git
+    version: "0.5.0-dev.1"
+''';
+
+      expect(_resolve(script, files: {p.join(root, 'pubspec.lock'): lock}), [
+        'executionScope: pubGlobal',
+        'launch: binstub',
+        'source: git',
+        'version: 0.5.0-dev.1',
+        'url: https://github.com/org/repo.git',
+        'ref: main',
+      ]);
+    });
+
+    test('a source url that cannot be parsed omits the url line', () {
+      final root = p.join('cache', 'global_packages', 'coverde');
+      final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
+      const lock = '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description:
+      url: "https://user:token@[invalid/repo.git"
+    source: git
+    version: "0.5.0-dev.1"
+''';
+
+      expect(_resolve(script, files: {p.join(root, 'pubspec.lock'): lock}), [
+        'executionScope: pubGlobal',
+        'launch: binstub',
+        'source: git',
+        'version: 0.5.0-dev.1',
+      ]);
+    });
+
     test('a source url without a password is logged unchanged', () {
       final root = p.join('cache', 'global_packages', 'coverde');
       final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
@@ -872,17 +917,34 @@ packages:
       final root = p.join('cache', 'global_packages', 'coverde');
       final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
 
+      final scope = Platform.isWindows
+          ? 'executionScope: directScript'
+          : 'executionScope: unknown';
       expect(
         _resolve(
           'coverde',
           scriptUri: Uri.parse('file://host/pkg/bin/coverde.dart'),
         ),
-        ['executionScope: unknown'],
+        [scope],
       );
       expect(
         _resolve(script, packageConfig: 'file://host/package_config.json'),
         ['executionScope: unknown'],
       );
+    });
+
+    test('an unusable package root omits the version', () {
+      final script = _pubBinScript();
+      const config = 'package_config.json';
+      const roots = ['file:///tmp/pkg?x=1', 'file:///tmp/pkg#frag', 'http://['];
+
+      for (final rootUri in roots) {
+        final encoded = jsonEncode(rootUri);
+        final body = '{"packages":[{"name":"coverde","rootUri":$encoded}]}';
+        expect(_resolve(script, packageConfig: config, files: {config: body}), [
+          'executionScope: pubBinSnapshot',
+        ], reason: rootUri);
+      }
     });
 
     test('a package root with an authority omits the version', () {
@@ -938,13 +1000,14 @@ packages:
     });
 
     test('a non-file script URI is unknown', () {
-      expect(
-        _resolve(
-          'coverde.dart',
-          scriptUri: Uri.parse('org-dartlang-app:///coverde.dart'),
-        ),
-        ['executionScope: unknown'],
-      );
+      for (final uri in [
+        'org-dartlang-app:///coverde.dart',
+        'org-dartlang-app:///bin/coverde.dart',
+      ]) {
+        expect(_resolve('coverde.dart', scriptUri: Uri.parse(uri)), [
+          'executionScope: unknown',
+        ], reason: uri);
+      }
     });
 
     test('the default reader does not throw for this process', () {

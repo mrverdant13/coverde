@@ -120,7 +120,7 @@ String _locationPath(Uri uri) {
     // A URI string still contains slashes, so it must not be used as a path.
     return _filePath(uri) ?? '';
   }
-  return uri.toString();
+  return '';
 }
 
 String _pathFromLocation(String value) {
@@ -132,7 +132,9 @@ String _pathFromLocation(String value) {
 }
 
 String? _filePath(Uri uri) {
-  // A file URI with a host has no POSIX path. Windows accepts it as UNC.
+  // A query or fragment has no file path. A host is a UNC path on Windows
+  // and has no POSIX path.
+  if (uri.hasQuery || uri.hasFragment) return null;
   if (!Platform.isWindows && uri.host.isNotEmpty) return null;
   return uri.toFilePath();
 }
@@ -381,7 +383,12 @@ Version? _packageConfigVersion({
 }
 
 String? _packageRoot(String configPath, String rootUri) {
-  final resolved = Uri.file(configPath).resolve(rootUri);
+  final Uri resolved;
+  try {
+    resolved = Uri.file(configPath).resolve(rootUri);
+  } on FormatException {
+    return null;
+  }
   if (resolved.scheme.isNotEmpty && resolved.scheme != 'file') return null;
   return _filePath(resolved);
 }

@@ -40,7 +40,7 @@ final class HostedPackageSource extends PackageSource {
   List<String> get logLines => [
     'source: hosted',
     if (version != null) 'version: $version',
-    if (url != null) 'url: ${_loggedUrl(url!)}',
+    if (_loggedUrl(url) case final logged?) 'url: $logged',
   ];
 }
 
@@ -71,22 +71,31 @@ final class GitPackageSource extends PackageSource {
   List<String> get logLines => [
     'source: git',
     if (version != null) 'version: $version',
-    if (url != null) 'url: ${_loggedUrl(url!)}',
+    if (_loggedUrl(url) case final logged?) 'url: $logged',
     if (ref != null) 'ref: $ref',
     if (resolvedRef != null) 'resolvedRef: $resolvedRef',
     if (path != null) 'path: $path',
   ];
 }
 
-/// Drops a password embedded in [url]. A URL without one stays as it is.
-String _loggedUrl(String url) {
+/// The logged form of [url], or null when it cannot be shown safely.
+///
+/// HTTP(S) userinfo is removed, including a token with no password separator.
+/// Other schemes drop userinfo only when it contains a password. A value that
+/// does not parse is omitted when it contains `://`, and kept otherwise.
+String? _loggedUrl(String? url) {
+  if (url == null) return null;
   final Uri uri;
   try {
     uri = Uri.parse(url);
   } on FormatException {
+    if (url.contains('://')) return null;
     return url;
   }
-  if (!uri.userInfo.contains(':')) return url;
+  final userInfo = uri.userInfo;
+  if (userInfo.isEmpty) return url;
+  final http = uri.scheme == 'http' || uri.scheme == 'https';
+  if (!http && !userInfo.contains(':')) return url;
   return uri.replace(userInfo: '').toString();
 }
 
