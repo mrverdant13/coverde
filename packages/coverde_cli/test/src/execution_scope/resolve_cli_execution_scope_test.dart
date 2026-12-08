@@ -123,6 +123,7 @@ void main() {
 
     test('the outermost app-bundles directory identifies the bundle', () {
       final resolved = p.joinAll([
+        'install',
         'app-bundles',
         'coverde',
         'git',
@@ -150,6 +151,40 @@ void main() {
           'name: coverde',
           'version: 0.5.0-dev.1',
           'url: https://github.com/org/repo.git',
+        ],
+      );
+    });
+
+    test('an earlier app-bundles directory is not the install root', () {
+      final resolved = p.joinAll([
+        'app-bundles',
+        'other',
+        'git',
+        'install',
+        'app-bundles',
+        'coverde',
+        'local',
+        'bundle',
+        'bin',
+        'coverde',
+      ]);
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'path',
+              description: {'path': '/pkg', 'relative': false},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: local',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: /pkg',
+          'relative: false',
         ],
       );
     });
@@ -506,6 +541,36 @@ packages:
       );
     });
 
+    test('a linux library script is launched from install bin', () {
+      final resolved = _bundle(kind: 'local');
+      final library = p.join(
+        p.dirname(p.dirname(resolved)),
+        'lib',
+        'coverde.so',
+      );
+      expect(
+        _lines(
+          resolved: resolved,
+          executable: _launcher(),
+          script: library,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'path',
+              description: {'path': '/pkg', 'relative': false},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: local',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: /pkg',
+          'relative: false',
+        ],
+      );
+    });
+
     test('a bundle executable without the install launcher', () {
       final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       final lines = _lines(
@@ -600,6 +665,35 @@ packages:
         p.join('a', 'b', 'c', 'other', 'bin', 'coverde'),
         p.join('pkg', 'coverde', 'local', 'bundle', 'bin', 'coverde'),
         p.join('app-bundles', 'coverde', 'hosted', 'bundle', 'bin', 'coverde'),
+        p.join(
+          'install',
+          'app-bundles',
+          'coverde',
+          'hosted',
+          'bundle',
+          'bin',
+          'coverde',
+        ),
+        p.join(
+          'install',
+          'app-bundles',
+          'coverde',
+          'local',
+          'extra',
+          'bundle',
+          'bin',
+          'coverde',
+        ),
+        p.join(
+          'install',
+          'app-bundles',
+          'coverde',
+          'other',
+          '1',
+          'bundle',
+          'bin',
+          'coverde',
+        ),
         p.join('app-bundles', 'coverde'),
         p.join(
           'app-bundles',
@@ -715,12 +809,13 @@ final class _MemoryFiles implements ExecutionScopeFiles {
 List<String> _lines({
   required String resolved,
   String? script,
+  String? executable,
   Uri? scriptUri,
   Map<String, String> files = const {},
 }) {
   return resolveCliExecutionScope(
     PlatformSnapshot(
-      executable: 'coverde',
+      executable: executable ?? 'coverde',
       executableArguments: const [],
       localeName: 'en',
       localHostname: 'host',

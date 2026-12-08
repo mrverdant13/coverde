@@ -43,8 +43,12 @@ _Bundle? _recognized(PlatformSnapshot snapshot) {
   final bundle = _bundle(snapshot.resolvedExecutable);
   if (bundle == null) return null;
   final script = _locationPath(snapshot.script);
-  final name = _plainExecutable(p.basename(script));
-  final launcher = _isInstallLauncher(script) || Platform.isWindows;
+  // Linux reports the AOT library as the script. The launched path stays
+  // install/bin/<name>.
+  final launched = _isInstallLauncher(snapshot.executable);
+  final path = launched ? snapshot.executable : script;
+  final name = _plainExecutable(p.basename(path));
+  final launcher = launched || _isInstallLauncher(script) || Platform.isWindows;
   if (name != bundle.executable || !launcher) return null;
   return bundle;
 }
@@ -105,17 +109,19 @@ _Bundle? _bundle(String filePath) {
     return null;
   }
   final executable = _plainExecutable(segments.last);
-  for (var index = 0; index < segments.length - 5; index++) {
+  for (var index = 1; index < segments.length - 5; index++) {
+    if (segments[index - 1] != 'install') continue;
     final bundle = _bundleAt(segments, index, executable);
     if (bundle != null) return bundle;
   }
   return null;
 }
 
-/// [index] points at an `app-bundles` segment. The path ends in `bundle/bin`.
+/// [index] points at the `app-bundles` segment under `install`.
 ///
-/// A git ref or hosted version may contain slashes. `local` has no id segment,
-/// so a ref whose last segment is `local` stays a git bundle.
+/// A git ref or hosted version may contain slashes, including another
+/// `app-bundles` segment. `local` has no id segment, so a ref whose last
+/// segment is `local` stays a git bundle.
 _Bundle? _bundleAt(List<String> segments, int index, String executable) {
   if (segments[index] != 'app-bundles') return null;
   final marker = switch (segments[index + 2]) {
