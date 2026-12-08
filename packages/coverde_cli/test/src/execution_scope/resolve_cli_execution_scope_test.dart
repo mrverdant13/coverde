@@ -294,6 +294,75 @@ packages:
       ]);
     });
 
+    test('a logged source url drops an embedded password', () {
+      final root = p.join('cache', 'global_packages', 'coverde');
+      final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
+      const hosted = '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description:
+      name: coverde
+      url: "https://user:token@pub.example"
+    source: hosted
+    version: "0.5.0-dev.1"
+''';
+      const git = '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description:
+      url: "https://user:token@git.example/coverde.git"
+      ref: "main"
+    source: git
+    version: "0.5.0-dev.1"
+''';
+
+      expect(_resolve(script, files: {p.join(root, 'pubspec.lock'): hosted}), [
+        'executionScope: pubGlobal',
+        'launch: binstub',
+        'source: hosted',
+        'version: 0.5.0-dev.1',
+        'url: https://pub.example',
+      ]);
+      expect(_resolve(script, files: {p.join(root, 'pubspec.lock'): git}), [
+        'executionScope: pubGlobal',
+        'launch: binstub',
+        'source: git',
+        'version: 0.5.0-dev.1',
+        'url: https://git.example/coverde.git',
+        'ref: main',
+      ]);
+    });
+
+    test('a source url without a password is logged unchanged', () {
+      final root = p.join('cache', 'global_packages', 'coverde');
+      final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
+
+      for (final url in [
+        'ssh://git@github.com/org/repo.git',
+        'git@github.com:org/repo.git',
+      ]) {
+        final lock =
+            '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description:
+      url: "$url"
+    source: git
+    version: "0.5.0-dev.1"
+''';
+        expect(_resolve(script, files: {p.join(root, 'pubspec.lock'): lock}), [
+          'executionScope: pubGlobal',
+          'launch: binstub',
+          'source: git',
+          'version: 0.5.0-dev.1',
+          'url: $url',
+        ]);
+      }
+    });
+
     test('a git source omits ref details that are absent', () {
       final root = p.join('cache', 'global_packages', 'coverde');
       final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
@@ -793,6 +862,34 @@ packages:
       final script = _pubBinScript();
       const config = 'package_config.json';
       const body = '{"packages":[{"name":"coverde","rootUri":1}]}';
+
+      expect(_resolve(script, packageConfig: config, files: {config: body}), [
+        'executionScope: pubBinSnapshot',
+      ]);
+    });
+
+    test('a file URI with an authority does not abort resolution', () {
+      final root = p.join('cache', 'global_packages', 'coverde');
+      final script = p.join(root, 'bin', 'coverde.dart-3.13.3.snapshot');
+
+      expect(
+        _resolve(
+          'coverde',
+          scriptUri: Uri.parse('file://host/pkg/bin/coverde.dart'),
+        ),
+        ['executionScope: unknown'],
+      );
+      expect(
+        _resolve(script, packageConfig: 'file://host/package_config.json'),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a package root with an authority omits the version', () {
+      final script = _pubBinScript();
+      const config = 'package_config.json';
+      const body =
+          '{"packages":[{"name":"coverde","rootUri":"file://host/pkg"}]}';
 
       expect(_resolve(script, packageConfig: config, files: {config: body}), [
         'executionScope: pubBinSnapshot',

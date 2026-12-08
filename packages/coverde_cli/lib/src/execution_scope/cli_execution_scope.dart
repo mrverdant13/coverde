@@ -40,7 +40,7 @@ final class HostedPackageSource extends PackageSource {
   List<String> get logLines => [
     'source: hosted',
     if (version != null) 'version: $version',
-    if (url != null) 'url: $url',
+    if (url != null) 'url: ${_loggedUrl(url!)}',
   ];
 }
 
@@ -71,11 +71,23 @@ final class GitPackageSource extends PackageSource {
   List<String> get logLines => [
     'source: git',
     if (version != null) 'version: $version',
-    if (url != null) 'url: $url',
+    if (url != null) 'url: ${_loggedUrl(url!)}',
     if (ref != null) 'ref: $ref',
     if (resolvedRef != null) 'resolvedRef: $resolvedRef',
     if (path != null) 'path: $path',
   ];
+}
+
+/// Drops a password embedded in [url]. A URL without one stays as it is.
+String _loggedUrl(String url) {
+  final Uri uri;
+  try {
+    uri = Uri.parse(url);
+  } on FormatException {
+    return url;
+  }
+  if (!uri.userInfo.contains(':')) return url;
+  return uri.replace(userInfo: '').toString();
 }
 
 /// A package loaded from a directory on disk.

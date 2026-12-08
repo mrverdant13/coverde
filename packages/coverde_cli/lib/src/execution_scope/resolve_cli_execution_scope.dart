@@ -116,14 +116,25 @@ CliExecutionScope resolveCliExecutionScope(
 
 String _locationPath(Uri uri) {
   // A relative file URI has an empty scheme. Its string form keeps escapes.
-  if (uri.scheme.isEmpty || uri.scheme == 'file') return uri.toFilePath();
+  if (uri.scheme.isEmpty || uri.scheme == 'file') {
+    // A URI string still contains slashes, so it must not be used as a path.
+    return _filePath(uri) ?? '';
+  }
   return uri.toString();
 }
 
 String _pathFromLocation(String value) {
   final uri = Uri.tryParse(value);
-  if (uri != null && uri.scheme == 'file') return uri.toFilePath();
+  if (uri != null && uri.scheme == 'file') {
+    return _filePath(uri) ?? value;
+  }
   return value;
+}
+
+String? _filePath(Uri uri) {
+  // A file URI with a host has no POSIX path. Windows accepts it as UNC.
+  if (!Platform.isWindows && uri.host.isNotEmpty) return null;
+  return uri.toFilePath();
 }
 
 List<String> _segments(String filePath) => p.split(p.normalize(filePath));
@@ -372,5 +383,5 @@ Version? _packageConfigVersion({
 String? _packageRoot(String configPath, String rootUri) {
   final resolved = Uri.file(configPath).resolve(rootUri);
   if (resolved.scheme.isNotEmpty && resolved.scheme != 'file') return null;
-  return resolved.toFilePath();
+  return _filePath(resolved);
 }
