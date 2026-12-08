@@ -71,9 +71,10 @@ final class DartInstallCliExecutionScope extends CliExecutionScope {
 
 /// The logged form of [url], or null when it cannot be shown safely.
 ///
-/// HTTP(S) userinfo is removed, including a token with no password separator.
-/// Other schemes drop userinfo only when it contains a password. A value that
-/// does not parse is omitted when it contains `://`, and kept otherwise.
+/// HTTP(S) credentials are removed, including a token with no password
+/// separator. Other schemes drop credentials only when they contain a
+/// password. A value that does not parse is omitted when it contains `://`,
+/// and kept otherwise.
 String? _loggedUrl(String? url) {
   if (url == null) return null;
   final Uri uri;

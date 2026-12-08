@@ -506,7 +506,7 @@ packages:
       final paths = [
         p.join('a', 'b', 'c', 'd', 'e'),
         p.join('a', 'b', 'c', 'd', 'e', 'f'),
-        p.join('a', 'b', 'c', 'notbundle', 'bin', 'coverde'),
+        p.join('a', 'b', 'c', 'other', 'bin', 'coverde'),
         p.join('pkg', 'coverde', 'local', 'bundle', 'bin', 'coverde'),
         p.join('app-bundles', 'coverde', 'hosted', 'bundle', 'bin', 'coverde'),
         p.join(
