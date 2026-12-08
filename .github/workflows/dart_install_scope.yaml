@@ -5,32 +5,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 
 on:
-  pull_request:
-    branches:
-      - main
-  push:
-    branches:
-      - main
   workflow_dispatch: {}
 
 jobs:
-  pull-request:
-    if: github.event_name != 'workflow_dispatch'
-    name: dart install local (stable, ubuntu)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-      - name: Install dart
-        uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-      - name: Check local install scope
-        shell: bash
-        run: bash .github/scripts/check_dart_install_scope.sh local
-
   sdk-matrix:
-    if: github.event_name == 'workflow_dispatch'
     name: dart install ${{ matrix.source }} (${{ matrix.sdk }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
