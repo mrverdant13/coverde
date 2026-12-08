@@ -81,15 +81,7 @@ String _plainExecutable(String name) {
 
 List<String> _segments(String path) => p.split(path);
 
-enum _Marker {
-  hosted('hosted'),
-  git('git'),
-  local('local');
-
-  const _Marker(this.word);
-
-  final String word;
-}
+enum _Marker { hosted, git, local }
 
 final class _Bundle {
   const _Bundle({
@@ -142,30 +134,57 @@ DartInstallCliExecutionScope _fromBundle(
     _yamlMap(files.read(p.join(bundle.lockDirectory, 'pubspec.lock'))),
     bundle.package,
   );
+  final name = bundle.package;
   if (entry == null) {
-    return DartInstallCliExecutionScope(
-      source: bundle.marker.word,
-      name: bundle.package,
+    return _scope(
+      bundle.marker,
+      name: name,
       version: _pubspecVersion(bundle.lockDirectory, files),
-      url: null,
-      ref: null,
-      resolvedRef: null,
-      path: null,
-      relative: null,
+      description: null,
     );
   }
-  final agrees = _sourceAgrees(bundle.marker, entry['source']);
-  final description = agrees ? _yamlMapValue(entry['description']) : null;
-  return DartInstallCliExecutionScope(
-    source: agrees ? bundle.marker.word : null,
-    name: bundle.package,
-    version: _parseVersion(entry['version']),
-    url: _string(description, 'url'),
-    ref: _string(description, 'ref'),
-    resolvedRef: _string(description, 'resolved-ref'),
-    path: _string(description, 'path'),
-    relative: _bool(description, 'relative'),
+  final version = _parseVersion(entry['version']);
+  if (!_sourceAgrees(bundle.marker, entry['source'])) {
+    return DartInstallCliExecutionScope.mismatched(
+      name: name,
+      version: version,
+    );
+  }
+  return _scope(
+    bundle.marker,
+    name: name,
+    version: version,
+    description: _yamlMapValue(entry['description']),
   );
+}
+
+DartInstallCliExecutionScope _scope(
+  _Marker marker, {
+  required String? name,
+  required Version? version,
+  required YamlMap? description,
+}) {
+  return switch (marker) {
+    _Marker.hosted => HostedDartInstallCliExecutionScope(
+      name: name,
+      version: version,
+      url: _string(description, 'url'),
+    ),
+    _Marker.git => GitDartInstallCliExecutionScope(
+      name: name,
+      version: version,
+      url: _string(description, 'url'),
+      ref: _string(description, 'ref'),
+      resolvedRef: _string(description, 'resolved-ref'),
+      path: _string(description, 'path'),
+    ),
+    _Marker.local => LocalDartInstallCliExecutionScope(
+      name: name,
+      version: version,
+      path: _string(description, 'path'),
+      relative: _bool(description, 'relative'),
+    ),
+  };
 }
 
 bool _sourceAgrees(_Marker marker, Object? source) {

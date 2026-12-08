@@ -9,21 +9,21 @@ sealed class CliExecutionScope {
 }
 
 /// Started from a `dart install` executable.
-final class DartInstallCliExecutionScope extends CliExecutionScope {
+///
+/// The subclasses are the directory sources. A lockfile that does not agree
+/// with that directory has no source subclass.
+sealed class DartInstallCliExecutionScope extends CliExecutionScope {
   /// Creates a dart install scope.
   const DartInstallCliExecutionScope({
-    required this.source,
     required this.name,
     required this.version,
-    required this.url,
-    required this.ref,
-    required this.resolvedRef,
-    required this.path,
-    required this.relative,
   });
 
-  /// `hosted`, `git`, or `local`. Null when the lockfile source disagrees.
-  final String? source;
+  /// A dart install whose lockfile source does not match its directory.
+  const factory DartInstallCliExecutionScope.mismatched({
+    required String? name,
+    required Version? version,
+  }) = _MismatchedDartInstallCliExecutionScope;
 
   /// The package name.
   final String? name;
@@ -31,7 +31,56 @@ final class DartInstallCliExecutionScope extends CliExecutionScope {
   /// The package version, when it parses.
   final Version? version;
 
-  /// The hosted or git URL.
+  String? get _source => null;
+
+  List<String> get _details => const [];
+
+  @override
+  List<String> get logLines => [
+    'executionScope: dart-install',
+    if (_source case final source?) 'source: $source',
+    if (name != null) 'name: $name',
+    if (version != null) 'version: $version',
+    ..._details,
+  ];
+}
+
+/// A package downloaded from a pub host.
+final class HostedDartInstallCliExecutionScope
+    extends DartInstallCliExecutionScope {
+  /// Creates a hosted dart install scope.
+  const HostedDartInstallCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.url,
+  });
+
+  /// The pub host, such as `https://pub.dev`.
+  final String? url;
+
+  @override
+  String? get _source => 'hosted';
+
+  @override
+  List<String> get _details => [
+    if (_loggedUrl(url) case final logged?) 'url: $logged',
+  ];
+}
+
+/// A package resolved from a git repository.
+final class GitDartInstallCliExecutionScope
+    extends DartInstallCliExecutionScope {
+  /// Creates a git dart install scope.
+  const GitDartInstallCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.url,
+    required this.ref,
+    required this.resolvedRef,
+    required this.path,
+  });
+
+  /// The git repository URL.
   final String? url;
 
   /// The requested git ref.
@@ -40,33 +89,55 @@ final class DartInstallCliExecutionScope extends CliExecutionScope {
   /// The commit the lockfile resolved.
   final String? resolvedRef;
 
-  /// The git subdirectory, or the local package directory.
+  /// The package path inside the repository, including `.`.
+  final String? path;
+
+  @override
+  String? get _source => 'git';
+
+  @override
+  List<String> get _details => [
+    if (path != null) 'path: $path',
+    if (ref != null) 'ref: $ref',
+    if (resolvedRef != null) 'resolved-ref: $resolvedRef',
+    if (_loggedUrl(url) case final logged?) 'url: $logged',
+  ];
+}
+
+/// A package loaded from a directory on disk.
+final class LocalDartInstallCliExecutionScope
+    extends DartInstallCliExecutionScope {
+  /// Creates a local dart install scope.
+  const LocalDartInstallCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.path,
+    required this.relative,
+  });
+
+  /// The directory the lockfile records.
   final String? path;
 
   /// Whether the lockfile recorded a relative path.
   final bool? relative;
 
   @override
-  List<String> get logLines => [
-    'executionScope: dart-install',
-    if (source != null) 'source: $source',
-    if (name != null) 'name: $name',
-    if (version != null) 'version: $version',
-    ...switch (source) {
-      'hosted' => [if (_loggedUrl(url) case final logged?) 'url: $logged'],
-      'git' => [
-        if (path != null) 'path: $path',
-        if (ref != null) 'ref: $ref',
-        if (resolvedRef != null) 'resolved-ref: $resolvedRef',
-        if (_loggedUrl(url) case final logged?) 'url: $logged',
-      ],
-      'local' => [
-        if (path != null) 'path: $path',
-        if (relative != null) 'relative: $relative',
-      ],
-      _ => const <String>[],
-    },
+  String? get _source => 'local';
+
+  @override
+  List<String> get _details => [
+    if (path != null) 'path: $path',
+    if (relative != null) 'relative: $relative',
   ];
+}
+
+/// A dart install whose lockfile source does not match its directory.
+final class _MismatchedDartInstallCliExecutionScope
+    extends DartInstallCliExecutionScope {
+  const _MismatchedDartInstallCliExecutionScope({
+    required super.name,
+    required super.version,
+  });
 }
 
 /// The logged form of [url], or null when it cannot be shown safely.
