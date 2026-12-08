@@ -142,6 +142,7 @@ void main() {
                 contains('resolvedExecutable:'),
                 contains('script:'),
                 contains('version:'),
+                contains('executionScope:'),
               ]),
             ),
           ),
