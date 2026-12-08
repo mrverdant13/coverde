@@ -1,29 +1,567 @@
 import 'package:coverde/src/execution_scope/cli_execution_scope.dart';
 import 'package:coverde/src/execution_scope/platform_snapshot.dart';
 import 'package:coverde/src/execution_scope/resolve_cli_execution_scope.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:universal_io/io.dart';
 
 void main() {
-  test('every process is an unknown execution scope', () {
-    final snapshot = PlatformSnapshot(
-      executable: 'dart',
-      executableArguments: ['run'],
-      localeName: 'en',
-      localHostname: 'host',
-      numberOfProcessors: 1,
-      operatingSystem: 'macos',
-      operatingSystemVersion: '15',
-      packageConfig: null,
-      resolvedExecutable: 'dart',
-      script: Uri(path: 'bin/coverde.dart'),
-      version: '3.13.3',
-    );
+  group('resolveCliExecutionScope', () {
+    test('a hosted install reads the bundle lockfile', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {
+                'name': 'coverde',
+                'sha256': 'abc',
+                'url': 'https://pub.dev',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
+      );
+    });
 
-    final scope = resolveCliExecutionScope(snapshot);
+    test('a git install reads the bundle lockfile', () {
+      const sha = 'd1aedbf4497f0e71cc149df9fdb1d31361d74984';
+      final resolved = _bundle(kind: 'git', id: sha, executable: 'coverde.exe');
+      expect(
+        _lines(
+          resolved: resolved,
+          script: _launcher('coverde.EXE'),
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {
+                'path': '.',
+                'ref': 'main',
+                'resolved-ref': sha,
+                'url': 'https://github.com/org/repo.git',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: .',
+          'ref: main',
+          'resolved-ref: $sha',
+          'url: https://github.com/org/repo.git',
+        ],
+      );
+    });
 
-    expect(scope, isA<UnknownCliExecutionScope>());
-    expect(scope.logLines, ['executionScope: unknown']);
+    test('a path install is logged as local', () {
+      final resolved = _bundle(kind: 'local', executable: 'coverde.bat');
+      expect(
+        _lines(
+          resolved: resolved,
+          script: _launcher('coverde.BAT'),
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'path',
+              version: '0.0.1-dev.1',
+              description: {'path': '/Users/me/coverde', 'relative': false},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: local',
+          'name: coverde',
+          'version: 0.0.1-dev.1',
+          'path: /Users/me/coverde',
+          'relative: false',
+        ],
+      );
+    });
+
+    test('an absolute file URI is an install launcher', () {
+      final resolved = p.absolute(_bundle(kind: 'hosted', id: '0.5.0-dev.1'));
+      expect(
+        _lines(
+          resolved: resolved,
+          script: p.absolute(_launcher()),
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': 'http://pub.example'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: http://pub.example',
+        ],
+      );
+    });
+
+    test('a logged source url drops an embedded password', () {
+      final resolved = _bundle(kind: 'git', id: 'abc');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {
+                'url': 'https://user:token@git.example/coverde.git',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://git.example/coverde.git',
+        ],
+      );
+    });
+
+    test('an https token is removed even without a password separator', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      const tokenUrl = 'https://ghp_example@github.com/org/repo.git';
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': tokenUrl},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://github.com/org/repo.git',
+        ],
+      );
+    });
+
+    test('a source url that cannot be parsed omits the url line', () {
+      final resolved = _bundle(kind: 'git', id: 'abc');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {'url': 'https://user:token@[invalid/repo.git'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a source url without a password is logged unchanged', () {
+      final resolved = _bundle(kind: 'git', id: 'abc');
+      for (final url in [
+        'ssh://git@github.com/org/repo.git',
+        'git@github.com:org/repo.git',
+      ]) {
+        expect(
+          _lines(
+            resolved: resolved,
+            files: {
+              _sibling(resolved, 'pubspec.lock'): _lock(
+                source: 'git',
+                description: {'url': url},
+              ),
+            },
+          ),
+          [
+            'executionScope: dart-install',
+            'source: git',
+            'name: coverde',
+            'version: 0.5.0-dev.1',
+            'url: $url',
+          ],
+        );
+      }
+    });
+
+    test('an empty description field is omitted', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': ''},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a description that is not a map omits the detail lines', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description: hello
+    source: path
+    version: "0.5.0-dev.1"
+''',
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: local',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a relative flag that is not a bool is omitted', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'path',
+              description: {'path': '/Users/me/coverde', 'relative': 'no'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: local',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: /Users/me/coverde',
+        ],
+      );
+    });
+
+    test('a directory marker that disagrees with the lockfile drops '
+        'the source', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a missing direct main entry uses the sibling pubspec', () {
+      final resolved = _bundle(kind: 'git', id: 'abc');
+      final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): '''
+packages:
+  coverde:
+    dependency: transitive
+    source: git
+    version: "9.9.9"
+''',
+            p.join(root, 'pubspec.yaml'):
+                'name: coverde\nversion: 0.5.0-dev.1\n',
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a missing lockfile keeps the directory source', () {
+      final resolved = _bundle(kind: 'local');
+      expect(_lines(resolved: resolved), [
+        'executionScope: dart-install',
+        'source: local',
+        'name: coverde',
+      ]);
+    });
+
+    test('an unreadable lockfile falls back to the pubspec', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): 'packages: [',
+            p.join(root, 'pubspec.yaml'): 'version: nope\n',
+          },
+        ),
+        ['executionScope: dart-install', 'source: hosted', 'name: coverde'],
+      );
+    });
+
+    test('a lockfile that is not a package map keeps the directory '
+        'source', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      const locks = [
+        'hello\n',
+        'packages: hello\n',
+        'packages:\n  coverde: hello\n',
+      ];
+      for (final lock in locks) {
+        expect(
+          _lines(
+            resolved: resolved,
+            files: {_sibling(resolved, 'pubspec.lock'): lock},
+          ),
+          ['executionScope: dart-install', 'source: hosted', 'name: coverde'],
+        );
+      }
+    });
+
+    test('an unparsable version omits the version line', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              version: 'nope',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('a numeric version omits the version line', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description:
+      path: "/Users/me/coverde"
+    source: path
+    version: 1
+''',
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: local',
+          'name: coverde',
+          'path: /Users/me/coverde',
+        ],
+      );
+    });
+
+    test('a bundle executable without the install launcher', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final lines = _lines(
+        resolved: resolved,
+        script: resolved,
+        files: {
+          _sibling(resolved, 'pubspec.lock'): _lock(
+            source: 'hosted',
+            description: {'url': 'https://pub.dev'},
+          ),
+        },
+      );
+      final expected = Platform.isWindows
+          ? [
+              'executionScope: dart-install',
+              'source: hosted',
+              'name: coverde',
+              'version: 0.5.0-dev.1',
+              'url: https://pub.dev',
+            ]
+          : ['executionScope: unknown'];
+      expect(lines, expected);
+    });
+
+    test('a short script name is the windows executable', () {
+      final resolved = _bundle(kind: 'local');
+      final lines = _lines(
+        resolved: resolved,
+        script: 'coverde',
+        files: {
+          _sibling(resolved, 'pubspec.lock'): _lock(
+            source: 'path',
+            description: {'path': '/pkg', 'relative': false},
+          ),
+        },
+      );
+      final expected = Platform.isWindows
+          ? [
+              'executionScope: dart-install',
+              'source: local',
+              'name: coverde',
+              'version: 0.5.0-dev.1',
+              'path: /pkg',
+              'relative: false',
+            ]
+          : ['executionScope: unknown'];
+      expect(lines, expected);
+    });
+
+    test('a different executable name is unknown', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      expect(_lines(resolved: resolved, script: _launcher('other')), [
+        'executionScope: unknown',
+      ]);
+    });
+
+    test('an install launcher whose target is not a bundle is unknown', () {
+      expect(_lines(resolved: p.join('install', 'bin', 'coverde')), [
+        'executionScope: unknown',
+      ]);
+    });
+
+    test('a script URI that is not a file path is unknown', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      for (final script in [
+        'org-dartlang-app:///install/bin/coverde',
+        'file:///install/bin/coverde?x=1',
+        'file:///install/bin/coverde#frag',
+      ]) {
+        expect(_lines(resolved: resolved, scriptUri: Uri.parse(script)), [
+          'executionScope: unknown',
+        ], reason: script);
+      }
+    });
+
+    test('a file URI with an authority does not abort resolution', () {
+      final resolved = _bundle(kind: 'hosted', id: '0.5.0-dev.1');
+      final lines = _lines(
+        resolved: resolved,
+        scriptUri: Uri.parse('file://host/install/bin/coverde'),
+      );
+      final expected = Platform.isWindows
+          ? ['executionScope: dart-install', 'source: hosted', 'name: coverde']
+          : ['executionScope: unknown'];
+      expect(lines, expected);
+    });
+
+    test('unrecognized bundle paths stay unknown', () {
+      final paths = [
+        p.join('a', 'b', 'c', 'd', 'e'),
+        p.join('a', 'b', 'c', 'd', 'e', 'f'),
+        p.join('a', 'b', 'c', 'notbundle', 'bin', 'coverde'),
+        p.join('pkg', 'coverde', 'local', 'bundle', 'bin', 'coverde'),
+        p.join('app-bundles', 'coverde', 'hosted', 'bundle', 'bin', 'coverde'),
+        p.join(
+          'app-bundles',
+          'coverde',
+          'other',
+          '1',
+          'bundle',
+          'bin',
+          'coverde',
+        ),
+        p.join(
+          'nope',
+          'coverde',
+          'hosted',
+          '1.0.0',
+          'bundle',
+          'bin',
+          'coverde',
+        ),
+      ];
+      for (final resolved in paths) {
+        expect(_lines(resolved: resolved), [
+          'executionScope: unknown',
+        ], reason: resolved);
+      }
+    });
+
+    test('every other process is unknown', () {
+      final scope = resolveCliExecutionScope(
+        PlatformSnapshot(
+          executable: 'dart',
+          executableArguments: ['run'],
+          localeName: 'en',
+          localHostname: 'host',
+          numberOfProcessors: 1,
+          operatingSystem: 'macos',
+          operatingSystemVersion: '15',
+          packageConfig: null,
+          resolvedExecutable: 'dart',
+          script: Uri(path: 'bin/coverde.dart'),
+          version: '3.13.3',
+        ),
+      );
+
+      expect(scope, isA<UnknownCliExecutionScope>());
+      expect(scope.logLines, ['executionScope: unknown']);
+    });
+
+    test('the default reader does not throw for this process', () {
+      expect(
+        resolveCliExecutionScope(PlatformSnapshot.current()),
+        isA<CliExecutionScope>(),
+      );
+    });
   });
 
   test('PlatformSnapshot.current reads this process', () {
@@ -41,4 +579,94 @@ void main() {
     expect(snapshot.script, Platform.script);
     expect(snapshot.version, Platform.version);
   });
+
+  test('IoExecutionScopeFiles reads a file and ignores the rest', () {
+    final directory = Directory.systemTemp.createTempSync('coverde_scope');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File(p.join(directory.path, 'pubspec.lock'))
+      ..writeAsStringSync('ok');
+    const files = IoExecutionScopeFiles();
+
+    expect(files.read(file.path), 'ok');
+    expect(files.read(p.join(directory.path, 'missing')), isNull);
+    expect(files.read(directory.path), isNull);
+  });
+}
+
+final class _MemoryFiles implements ExecutionScopeFiles {
+  const _MemoryFiles(this._files);
+
+  final Map<String, String> _files;
+
+  @override
+  String? read(String path) => _files[path];
+}
+
+List<String> _lines({
+  required String resolved,
+  String? script,
+  Uri? scriptUri,
+  Map<String, String> files = const {},
+}) {
+  return resolveCliExecutionScope(
+    PlatformSnapshot(
+      executable: 'coverde',
+      executableArguments: const [],
+      localeName: 'en',
+      localHostname: 'host',
+      numberOfProcessors: 1,
+      operatingSystem: 'macos',
+      operatingSystemVersion: '15',
+      packageConfig: null,
+      resolvedExecutable: resolved,
+      script: scriptUri ?? Uri.file(script ?? _launcher()),
+      version: '3.13.3',
+    ),
+    files: _MemoryFiles(files),
+  ).logLines;
+}
+
+String _launcher([String name = 'coverde']) => p.join('install', 'bin', name);
+
+String _bundle({
+  required String kind,
+  String? id,
+  String executable = 'coverde',
+}) {
+  return p.joinAll([
+    'install',
+    'app-bundles',
+    'coverde',
+    kind,
+    ?id,
+    'bundle',
+    'bin',
+    executable,
+  ]);
+}
+
+String _sibling(String bundlePath, String name) {
+  return p.join(p.dirname(p.dirname(p.dirname(bundlePath))), name);
+}
+
+String _lock({
+  required String source,
+  String version = '0.5.0-dev.1',
+  Map<String, Object> description = const {},
+}) {
+  final buffer = StringBuffer()
+    ..writeln('packages:')
+    ..writeln('  coverde:')
+    ..writeln('    dependency: "direct main"');
+  if (description.isNotEmpty) {
+    buffer.writeln('    description:');
+    for (final MapEntry(:key, :value) in description.entries) {
+      final rendered = value is String ? '"$value"' : value;
+      buffer.writeln('      $key: $rendered');
+    }
+  }
+  buffer
+    ..writeln('    source: $source')
+    ..writeln('    version: "$version"');
+  return buffer.toString();
 }

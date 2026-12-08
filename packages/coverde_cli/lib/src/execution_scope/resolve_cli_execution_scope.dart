@@ -1,9 +1,226 @@
 import 'package:coverde/src/execution_scope/cli_execution_scope.dart';
 import 'package:coverde/src/execution_scope/platform_snapshot.dart';
+import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
+import 'package:universal_io/io.dart';
+import 'package:yaml/yaml.dart';
+
+/// Reads files for [resolveCliExecutionScope].
+abstract interface class ExecutionScopeFiles {
+  /// The contents of [path], or null when it cannot be read.
+  String? read(String path);
+}
+
+/// Reads files from the local file system.
+final class IoExecutionScopeFiles implements ExecutionScopeFiles {
+  /// Creates a file-system reader.
+  const IoExecutionScopeFiles();
+
+  @override
+  String? read(String path) {
+    try {
+      return File(path).readAsStringSync();
+    } on FileSystemException {
+      return null;
+    }
+  }
+}
 
 /// The execution scope of [snapshot].
 ///
-/// Every process is unknown until a later change recognizes one layout.
-CliExecutionScope resolveCliExecutionScope(PlatformSnapshot snapshot) {
-  return const UnknownCliExecutionScope();
+/// Recognizes a `dart install` executable. [files] reads the lockfile and
+/// pubspec beside its app bundle. Every other process is unknown.
+CliExecutionScope resolveCliExecutionScope(
+  PlatformSnapshot snapshot, {
+  ExecutionScopeFiles files = const IoExecutionScopeFiles(),
+}) {
+  final bundle = _recognized(snapshot);
+  if (bundle == null) return const UnknownCliExecutionScope();
+  return _fromBundle(bundle, files);
+}
+
+_Bundle? _recognized(PlatformSnapshot snapshot) {
+  final bundle = _bundle(snapshot.resolvedExecutable);
+  if (bundle == null) return null;
+  final script = _locationPath(snapshot.script);
+  final name = _plainExecutable(p.basename(script));
+  final launcher = _isInstallLauncher(script) || Platform.isWindows;
+  if (name != bundle.executable || !launcher) return null;
+  return bundle;
+}
+
+/// A relative file URI has an empty scheme. Its string form keeps escapes.
+String _locationPath(Uri uri) {
+  if (uri.scheme.isEmpty || uri.scheme == 'file') {
+    // A URI string still contains slashes, so it must not be used as a path.
+    return _filePath(uri) ?? '';
+  }
+  return '';
+}
+
+/// A query or fragment has no file path. A host is a UNC path on Windows.
+String? _filePath(Uri uri) {
+  if (uri.hasQuery || uri.hasFragment) return null;
+  if (!Platform.isWindows && uri.host.isNotEmpty) return null;
+  return uri.toFilePath();
+}
+
+bool _isInstallLauncher(String script) {
+  final segments = _segments(script);
+  if (segments.length < 3) return false;
+  return segments[segments.length - 2] == 'bin' &&
+      segments[segments.length - 3] == 'install';
+}
+
+String _plainExecutable(String name) {
+  final lower = name.toLowerCase();
+  if (lower.endsWith('.exe')) return name.substring(0, name.length - 4);
+  if (lower.endsWith('.bat')) return name.substring(0, name.length - 4);
+  return name;
+}
+
+List<String> _segments(String path) => p.split(path);
+
+enum _Marker {
+  hosted('hosted'),
+  git('git'),
+  local('local');
+
+  const _Marker(this.word);
+
+  final String word;
+}
+
+final class _Bundle {
+  const _Bundle({
+    required this.package,
+    required this.executable,
+    required this.lockDirectory,
+    required this.marker,
+  });
+
+  final String package;
+  final String executable;
+  final String lockDirectory;
+  final _Marker marker;
+}
+
+_Bundle? _bundle(String filePath) {
+  final segments = _segments(filePath);
+  if (segments.length < 6 ||
+      segments[segments.length - 2] != 'bin' ||
+      segments[segments.length - 3] != 'bundle') {
+    return null;
+  }
+  final executable = _plainExecutable(segments.last);
+  if (segments[segments.length - 4] == 'local') {
+    if (segments[segments.length - 6] != 'app-bundles') return null;
+    return _Bundle(
+      package: segments[segments.length - 5],
+      executable: executable,
+      lockDirectory: p.joinAll(segments.sublist(0, segments.length - 3)),
+      marker: _Marker.local,
+    );
+  }
+  if (segments.length < 7) return null;
+  final kind = segments[segments.length - 5];
+  if (kind != 'hosted' && kind != 'git') return null;
+  if (segments[segments.length - 7] != 'app-bundles') return null;
+  return _Bundle(
+    package: segments[segments.length - 6],
+    executable: executable,
+    lockDirectory: p.joinAll(segments.sublist(0, segments.length - 3)),
+    marker: kind == 'hosted' ? _Marker.hosted : _Marker.git,
+  );
+}
+
+DartInstallCliExecutionScope _fromBundle(
+  _Bundle bundle,
+  ExecutionScopeFiles files,
+) {
+  final entry = _directMain(
+    _yamlMap(files.read(p.join(bundle.lockDirectory, 'pubspec.lock'))),
+    bundle.package,
+  );
+  if (entry == null) {
+    return DartInstallCliExecutionScope(
+      source: bundle.marker.word,
+      name: bundle.package,
+      version: _pubspecVersion(bundle.lockDirectory, files),
+      url: null,
+      ref: null,
+      resolvedRef: null,
+      path: null,
+      relative: null,
+    );
+  }
+  final agrees = _sourceAgrees(bundle.marker, entry['source']);
+  final description = agrees ? _yamlMapValue(entry['description']) : null;
+  return DartInstallCliExecutionScope(
+    source: agrees ? bundle.marker.word : null,
+    name: bundle.package,
+    version: _parseVersion(entry['version']),
+    url: _string(description, 'url'),
+    ref: _string(description, 'ref'),
+    resolvedRef: _string(description, 'resolved-ref'),
+    path: _string(description, 'path'),
+    relative: _bool(description, 'relative'),
+  );
+}
+
+bool _sourceAgrees(_Marker marker, Object? source) {
+  return switch (marker) {
+    _Marker.hosted => source == 'hosted',
+    _Marker.git => source == 'git',
+    _Marker.local => source == 'path',
+  };
+}
+
+YamlMap? _yamlMapValue(Object? value) => value is YamlMap ? value : null;
+
+String? _string(YamlMap? map, String key) {
+  final value = map?[key];
+  if (value is! String || value.isEmpty) return null;
+  return value;
+}
+
+bool? _bool(YamlMap? map, String key) {
+  final value = map?[key];
+  if (value is bool) return value;
+  return null;
+}
+
+Version? _pubspecVersion(String directory, ExecutionScopeFiles files) {
+  final doc = _yamlMap(files.read(p.join(directory, 'pubspec.yaml')));
+  return _parseVersion(doc?['version']);
+}
+
+YamlMap? _directMain(YamlMap? doc, String package) {
+  if (doc == null) return null;
+  final packages = doc['packages'];
+  if (packages is! YamlMap) return null;
+  final entry = packages[package];
+  if (entry is! YamlMap) return null;
+  if (entry['dependency'] != 'direct main') return null;
+  return entry;
+}
+
+YamlMap? _yamlMap(String? text) {
+  if (text == null) return null;
+  try {
+    final yaml = loadYaml(text);
+    if (yaml is YamlMap) return yaml;
+  } on YamlException {
+    return null;
+  }
+  return null;
+}
+
+Version? _parseVersion(Object? value) {
+  if (value is! String) return null;
+  try {
+    return Version.parse(value);
+  } on FormatException {
+    return null;
+  }
 }
