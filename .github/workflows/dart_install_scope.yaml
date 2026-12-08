@@ -1,0 +1,67 @@
+name: Dart install scope
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+jobs:
+  pull-request:
+    if: github.event_name != 'workflow_dispatch'
+    name: dart install local (stable, ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Install dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Check local install scope
+        shell: bash
+        run: bash .github/scripts/check_dart_install_scope.sh local
+
+  sdk-matrix:
+    if: github.event_name == 'workflow_dispatch'
+    name: dart install ${{ matrix.source }} (${{ matrix.sdk }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sdk: 3.10.0
+            source: local
+          - os: ubuntu-latest
+            sdk: 3.10.0
+            source: git
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: git
+          - os: ubuntu-latest
+            sdk: stable
+            source: local
+          - os: ubuntu-latest
+            sdk: stable
+            source: git
+          - os: windows-latest
+            sdk: stable
+            source: local
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Install dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - name: Check ${{ matrix.source }} install scope
+        shell: bash
+        run: bash .github/scripts/check_dart_install_scope.sh ${{ matrix.source }}
