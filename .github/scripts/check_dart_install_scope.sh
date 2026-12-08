@@ -44,7 +44,9 @@ case "$source_kind" in
     ;;
 esac
 
-installed="$(grep '^Installed:' "$install_log" | tail -n 1 | sed 's|^Installed: ||')"
+installed="$(
+  grep '^Installed:' "$install_log" | tail -n 1 | sed 's|^Installed: ||' || true
+)"
 if [[ -z "$installed" ]]; then
   echo "dart install did not report an Installed: path" >&2
   exit 1
