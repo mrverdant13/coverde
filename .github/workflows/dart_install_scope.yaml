@@ -13,7 +13,7 @@ jobs:
       ${{ case(
         matrix.activator == 'install', 'dart install',
         matrix.activator == 'dart-pub-global-activate', 'dart pub global activate',
-        matrix.activator == 'dart-run-descriptor', 'dart run descriptor',
+        matrix.activator == 'dart-run-descriptor', 'dart run <pkg>@',
         'unknown activator'
       ) }} ${{ matrix.source }} (${{ matrix.sdk }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
