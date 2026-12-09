@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Install this repo with `dart install` and require the verbose scope lines.
 #
-# Usage: check_dart_install_scope.sh local|git
+# Usage: check_dart_install_scope.sh local|git|hosted
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
 # and 3.11 keep that ref as several directory segments.
+# Hosted installs the coverde package published on pub.dev.
 set -euo pipefail
 
-source_kind="${1:?usage: check_dart_install_scope.sh local|git}"
+source_kind="${1:?usage: check_dart_install_scope.sh local|git|hosted}"
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 # Keep the install out of the real Dart data home.
@@ -37,6 +38,9 @@ case "$source_kind" in
     dart install "$bare" \
       --git-path packages/coverde_cli \
       --git-ref e2e/dart-install | tee "$install_log"
+    ;;
+  hosted)
+    dart install coverde | tee "$install_log"
     ;;
   *)
     echo "unknown source: $source_kind" >&2
@@ -75,19 +79,44 @@ check_invocation() {
   printf '%s\n' "$output"
   require "executionScope: dart-install"
   require "name: coverde"
-  require "version: $version"
   case "$source_kind" in
     local)
+      require "version: $version"
       require "source: local"
       require "relative: false"
       ;;
     git)
+      require "version: $version"
       require "source: git"
       require "path: packages/coverde_cli"
       require "ref: e2e/dart-install"
       require "resolved-ref: $(git -C "$repo_root" rev-parse HEAD)"
       ;;
+    hosted)
+      require "source: hosted"
+      require "url: https://pub.dev"
+      hosted_version="$(_hosted_version)" || exit 1
+      require "version: $hosted_version"
+      ;;
   esac
+}
+
+# The published version lives in the bundle path, not in this checkout.
+_hosted_version() {
+  local resolved normalized version
+  resolved="$(
+    printf '%s\n' "$output" | grep -F 'resolvedExecutable: ' | head -n 1 || true
+  )"
+  normalized="${resolved//\\//}"
+  version="$(
+    printf '%s\n' "$normalized" |
+      sed -n 's|.*/hosted/\([^/]*\)/bundle/bin/.*|\1|p'
+  )"
+  if [[ -z "$version" ]]; then
+    echo "resolved executable has no hosted version: $resolved" >&2
+    return 1
+  fi
+  printf '%s\n' "$version"
 }
 
 check_invocation "$installed"
