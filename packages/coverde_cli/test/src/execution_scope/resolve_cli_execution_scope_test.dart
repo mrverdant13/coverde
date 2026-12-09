@@ -748,10 +748,57 @@ packages:
         pathVariable: '${decoy.path}$_pathListSeparator${install.binDirectory}',
         files: _localFiles(install.resolved),
       );
-      final expected = Platform.isWindows
+      final hidesLauncher =
+          Platform.isWindows ||
+          Process.runSync('/bin/test', ['-x', command.path]).exitCode == 0;
+      final expected = hidesLauncher
           ? ['executionScope: unknown']
           : _localScope;
       expect(lines, expected);
+    });
+
+    test('an install launcher does not need the execute check', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _lines(
+          resolved: resolved,
+          files: _localFiles(resolved),
+          executeCommands: const ['/no/such/coverde-test'],
+        ),
+        _localScope,
+      );
+    });
+
+    test('a missing execute check does not abort resolution', () {
+      final install = _linkedInstall();
+      final lines = _lines(
+        resolved: install.resolved,
+        script: install.library,
+        pathVariable: install.binDirectory,
+        files: _localFiles(install.resolved),
+        executeCommands: const ['/no/such/coverde-test'],
+      );
+      final expected = Platform.isWindows
+          ? _localScope
+          : ['executionScope: unknown'];
+      expect(lines, expected);
+    });
+
+    test('the next execute check is used when the first is missing', () {
+      final install = _linkedInstall();
+      final checker = Platform.isWindows
+          ? r'C:\Windows\System32\hostname.exe'
+          : '/bin/test';
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: install.binDirectory,
+          files: _localFiles(install.resolved),
+          executeCommands: ['/no/such/coverde-test', checker],
+        ),
+        _localScope,
+      );
     });
 
     test('a file the shell cannot run is skipped', () {
@@ -1118,6 +1165,7 @@ List<String> _lines({
   Uri? scriptUri,
   String pathVariable = '',
   String? currentDirectory = '',
+  List<String>? executeCommands,
   Map<String, String> files = const {},
 }) {
   return resolveCliExecutionScope(
@@ -1137,6 +1185,7 @@ List<String> _lines({
     files: _MemoryFiles(files),
     pathVariable: pathVariable,
     currentDirectory: currentDirectory,
+    executeCommands: executeCommands,
   ).logLines;
 }
 

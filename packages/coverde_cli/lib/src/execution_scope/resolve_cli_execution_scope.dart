@@ -30,17 +30,20 @@ final class IoExecutionScopeFiles implements ExecutionScopeFiles {
 ///
 /// Recognizes a `dart install` executable. [files] reads the lockfile and
 /// pubspec beside its app bundle. [pathVariable] and [currentDirectory]
-/// resolve a bare or relative launcher. Every other process is unknown.
+/// resolve a bare or relative launcher. [executeCommands] are the programs
+/// that perform the execute check. Every other process is unknown.
 CliExecutionScope resolveCliExecutionScope(
   PlatformSnapshot snapshot, {
   ExecutionScopeFiles files = const IoExecutionScopeFiles(),
   String? pathVariable,
   String? currentDirectory,
+  List<String>? executeCommands,
 }) {
   final bundle = _recognized(
     snapshot,
     pathVariable: pathVariable ?? Platform.environment['PATH'] ?? '',
     currentDirectory: currentDirectory,
+    executeCommands: executeCommands,
   );
   if (bundle == null) return const UnknownCliExecutionScope();
   return _fromBundle(bundle, files);
@@ -50,6 +53,7 @@ _Bundle? _recognized(
   PlatformSnapshot snapshot, {
   required String pathVariable,
   required String? currentDirectory,
+  required List<String>? executeCommands,
 }) {
   final bundle = _bundle(snapshot.resolvedExecutable);
   if (bundle == null) return null;
@@ -69,6 +73,7 @@ _Bundle? _recognized(
     executable,
     currentDirectory,
     pathVariable,
+    executeCommands,
   );
   if (resolved == null ||
       !_isInstallLauncher(resolved) ||
@@ -84,6 +89,7 @@ String? _resolveInvocation(
   String executable,
   String? currentDirectory,
   String pathVariable,
+  List<String>? executeCommands,
 ) {
   if (p.isAbsolute(executable)) return null;
   if (p.split(executable).length > 1) {
@@ -94,7 +100,7 @@ String? _resolveInvocation(
   final separator = Platform.isWindows ? ';' : ':';
   for (final directory in pathVariable.split(separator)) {
     final candidate = _candidate(directory, executable, currentDirectory);
-    if (candidate == null || !_canRun(candidate)) continue;
+    if (candidate == null || !_canRun(candidate, executeCommands)) continue;
     final layout = _layoutPath(candidate);
     if (layout != null) return layout;
   }
@@ -133,17 +139,34 @@ String? _layoutPath(String path) {
   return p.join(parent, p.basename(path));
 }
 
+/// Programs that ask whether the current user can execute a file.
+const _defaultExecuteCommands = ['/bin/test', '/usr/bin/test'];
+
 /// A shell skips a directory, a dangling link, and a file it cannot execute.
 ///
 /// On macOS and Linux the check is the invoking user's execute access.
-/// Both checks stay on one line so Windows coverage reaches it.
-bool _canRun(String path) {
+/// A missing checker skips the candidate instead of aborting the command.
+bool _canRun(String path, List<String>? executeCommands) {
   if (File(path).statSync().type != FileSystemEntityType.file) return false;
-  // One line so Windows coverage reaches the execute check without running it.
-  // dart format off
-  // ignore: lines_longer_than_80_chars
-  return Platform.isWindows || Process.runSync('test', ['-x', path]).exitCode == 0;
-  // dart format on
+  if (Platform.isWindows && executeCommands == null) return true;
+  return _userCanExecute(path, executeCommands ?? _defaultExecuteCommands);
+}
+
+bool _userCanExecute(String path, List<String> commands) {
+  for (final command in commands) {
+    final code = _executeExitCode(command, path);
+    if (code == null) continue;
+    return Platform.isWindows || code == 0;
+  }
+  return Platform.isWindows;
+}
+
+int? _executeExitCode(String command, String path) {
+  try {
+    return Process.runSync(command, ['-x', path]).exitCode;
+  } on ProcessException {
+    return null;
+  }
 }
 
 bool _sameTarget(String launcher, String resolvedExecutable) {
