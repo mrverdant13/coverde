@@ -5,12 +5,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 
 on:
-  workflow_dispatch:
-    inputs:
-      hosted:
-        description: Check the coverde package published on pub.dev
-        type: boolean
-        default: false
+  workflow_dispatch: {}
 
 jobs:
   sdk-matrix:
@@ -38,6 +33,12 @@ jobs:
           - os: windows-latest
             sdk: stable
             source: local
+          - os: ubuntu-latest
+            sdk: stable
+            source: hosted
+          - os: windows-latest
+            sdk: stable
+            source: hosted
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -48,21 +49,3 @@ jobs:
       - name: Check ${{ matrix.source }} install scope
         shell: bash
         run: bash .github/scripts/check_dart_install_scope.sh ${{ matrix.source }}
-  hosted:
-    name: dart install hosted (stable, ${{ matrix.os }})
-    if: ${{ inputs.hosted }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-      - name: Install dart
-        uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-      - name: Check hosted install scope
-        shell: bash
-        run: bash .github/scripts/check_dart_install_scope.sh hosted
