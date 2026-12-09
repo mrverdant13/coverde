@@ -268,6 +268,13 @@ _hosted_lock_version() {
   printf '%s\n' "$version"
 }
 
+if command -v cygpath >/dev/null 2>&1 && [[ "$source_kind" == path ]]; then
+  # Until the snapshot exists, the Windows binstub forwards every argument
+  # to `pub global run`. `--verbose` makes pub print a log line that fails
+  # the job, so create the snapshot with a quiet run first.
+  "$installed" --no-update-check rm "$absent" >/dev/null 2>&1 || true
+fi
+
 check_invocation "$installed"
 PATH="$bin_dir:$PATH" check_invocation "$launcher_file"
 (cd "$bin_dir" && check_invocation "./$launcher_file")
