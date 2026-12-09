@@ -29,28 +29,93 @@ final class IoExecutionScopeFiles implements ExecutionScopeFiles {
 /// The execution scope of [snapshot].
 ///
 /// Recognizes a `dart install` executable. [files] reads the lockfile and
-/// pubspec beside its app bundle. Every other process is unknown.
+/// pubspec beside its app bundle. [pathVariable] and [currentDirectory]
+/// resolve a bare or relative launcher. Every other process is unknown.
 CliExecutionScope resolveCliExecutionScope(
   PlatformSnapshot snapshot, {
   ExecutionScopeFiles files = const IoExecutionScopeFiles(),
+  String? pathVariable,
+  String? currentDirectory,
 }) {
-  final bundle = _recognized(snapshot);
+  final bundle = _recognized(
+    snapshot,
+    pathVariable: pathVariable ?? Platform.environment['PATH'] ?? '',
+    currentDirectory: currentDirectory ?? Directory.current.path,
+  );
   if (bundle == null) return const UnknownCliExecutionScope();
   return _fromBundle(bundle, files);
 }
 
-_Bundle? _recognized(PlatformSnapshot snapshot) {
+_Bundle? _recognized(
+  PlatformSnapshot snapshot, {
+  required String pathVariable,
+  required String currentDirectory,
+}) {
   final bundle = _bundle(snapshot.resolvedExecutable);
   if (bundle == null) return null;
   final script = _locationPath(snapshot.script);
   // Linux reports the AOT library as the script. The launched path stays
-  // install/bin/<name>.
-  final launched = _isInstallLauncher(snapshot.executable);
-  final path = launched ? snapshot.executable : script;
+  // install/bin/<name>, including `coverde` from PATH and `./coverde`.
+  final executable = snapshot.executable;
+  final launched = _isInstallLauncher(executable);
+  final path = launched ? executable : script;
   final name = _plainExecutable(p.basename(path));
   final launcher = launched || _isInstallLauncher(script) || Platform.isWindows;
-  if (name != bundle.executable || !launcher) return null;
+  if (name == bundle.executable && launcher) return bundle;
+  if (_plainExecutable(p.basename(executable)) != bundle.executable) {
+    return null;
+  }
+  final resolved = _resolveInvocation(
+    executable,
+    currentDirectory,
+    pathVariable,
+  );
+  if (resolved == null ||
+      !_isInstallLauncher(resolved) ||
+      !_sameTarget(resolved, snapshot.resolvedExecutable)) {
+    return null;
+  }
   return bundle;
+}
+
+/// A bare name is the first matching entry on [pathVariable]. A relative
+/// path is resolved from [currentDirectory].
+String? _resolveInvocation(
+  String executable,
+  String currentDirectory,
+  String pathVariable,
+) {
+  if (p.isAbsolute(executable)) return null;
+  if (p.split(executable).length > 1) {
+    if (currentDirectory.isEmpty) return null;
+    return p.normalize(p.join(currentDirectory, executable));
+  }
+  final separator = Platform.isWindows ? ';' : ':';
+  for (final directory in pathVariable.split(separator)) {
+    if (directory.isEmpty) continue;
+    final candidate = p.join(directory, executable);
+    if (_exists(candidate)) return candidate;
+  }
+  return null;
+}
+
+bool _exists(String path) {
+  return FileSystemEntity.typeSync(path, followLinks: false) !=
+      FileSystemEntityType.notFound;
+}
+
+bool _sameTarget(String launcher, String resolvedExecutable) {
+  final launched = _canonical(launcher);
+  final resolved = _canonical(resolvedExecutable);
+  return launched != null && launched == resolved;
+}
+
+String? _canonical(String path) {
+  try {
+    return p.normalize(File(path).resolveSymbolicLinksSync());
+  } on FileSystemException {
+    return null;
+  }
 }
 
 /// A relative file URI has an empty scheme. Its string form keeps escapes.
@@ -159,7 +224,7 @@ DartInstallCliExecutionScope _fromBundle(
     return _scope(
       bundle.marker,
       name: name,
-      version: _pubspecVersion(bundle.lockDirectory, files),
+      version: _pubspecVersion(bundle.lockDirectory, files, bundle.package),
       description: null,
     );
   }
@@ -229,8 +294,13 @@ bool? _bool(YamlMap? map, String key) {
   return null;
 }
 
-Version? _pubspecVersion(String directory, ExecutionScopeFiles files) {
+Version? _pubspecVersion(
+  String directory,
+  ExecutionScopeFiles files,
+  String package,
+) {
   final doc = _yamlMap(files.read(p.join(directory, 'pubspec.yaml')));
+  if (doc?['name'] != package) return null;
   return _parseVersion(doc?['version']);
 }
 

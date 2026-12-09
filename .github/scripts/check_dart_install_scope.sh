@@ -56,12 +56,8 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 
 absent="$work/absent"
-if ! output="$("$installed" --verbose --no-update-check rm "$absent" 2>&1)"; then
-  printf '%s\n' "$output"
-  exit 1
-fi
-output="${output//$'\r'/}"
-printf '%s\n' "$output"
+bin_dir="$(dirname -- "$installed")"
+launcher_file="${installed##*/}"
 
 require() {
   if ! printf '%s\n' "$output" | grep -F -x -q -- "$1"; then
@@ -70,19 +66,30 @@ require() {
   fi
 }
 
-require "executionScope: dart-install"
-require "name: coverde"
-require "version: $version"
+check_invocation() {
+  if ! output="$("$@" --verbose --no-update-check rm "$absent" 2>&1)"; then
+    printf '%s\n' "$output"
+    exit 1
+  fi
+  output="${output//$'\r'/}"
+  printf '%s\n' "$output"
+  require "executionScope: dart-install"
+  require "name: coverde"
+  require "version: $version"
+  case "$source_kind" in
+    local)
+      require "source: local"
+      require "relative: false"
+      ;;
+    git)
+      require "source: git"
+      require "path: packages/coverde_cli"
+      require "ref: e2e/dart-install"
+      require "resolved-ref: $(git -C "$repo_root" rev-parse HEAD)"
+      ;;
+  esac
+}
 
-case "$source_kind" in
-  local)
-    require "source: local"
-    require "relative: false"
-    ;;
-  git)
-    require "source: git"
-    require "path: packages/coverde_cli"
-    require "ref: e2e/dart-install"
-    require "resolved-ref: $(git -C "$repo_root" rev-parse HEAD)"
-    ;;
-esac
+check_invocation "$installed"
+PATH="$bin_dir:$PATH" check_invocation "$launcher_file"
+(cd "$bin_dir" && check_invocation "./$launcher_file")

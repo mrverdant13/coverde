@@ -286,6 +286,54 @@ void main() {
       );
     });
 
+    test('an https query is removed', () {
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {
+                'url': 'https://git.example/repo.git?access_token=secret',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://git.example/repo.git',
+        ],
+      );
+    });
+
+    test('an https password and query are both removed', () {
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
+      const secretUrl =
+          'https://user:secret@git.example/repo.git?access_token=secret#frag';
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {'url': secretUrl},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://git.example/repo.git',
+        ],
+      );
+    });
+
     test('a source url that cannot be parsed omits the url line', () {
       final resolved = _bundle(kind: 'git', id: const ['abc']);
       expect(
@@ -303,6 +351,28 @@ void main() {
           'source: git',
           'name: coverde',
           'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('an ssh password is removed', () {
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {'url': 'ssh://user:secret@github.com/org/repo.git'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: ssh://github.com/org/repo.git',
         ],
       );
     });
@@ -450,6 +520,27 @@ packages:
       );
     });
 
+    test('a sibling pubspec for another package omits the version', () {
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
+      final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
+      expect(
+        _lines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): '''
+packages:
+  coverde:
+    dependency: transitive
+    source: git
+    version: "9.9.9"
+''',
+            p.join(root, 'pubspec.yaml'): 'name: other\nversion: 1.2.3\n',
+          },
+        ),
+        ['executionScope: dart-install', 'source: git', 'name: coverde'],
+      );
+    });
+
     test('a missing lockfile keeps the directory source', () {
       final resolved = _bundle(kind: 'local');
       expect(_lines(resolved: resolved), [
@@ -568,6 +659,116 @@ packages:
           'path: /pkg',
           'relative: false',
         ],
+      );
+    });
+
+    test('a path command that targets the bundle is a dart install', () {
+      final install = _linkedInstall();
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: '$_pathListSeparator${install.binDirectory}',
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a relative command that targets the bundle is a dart install', () {
+      final install = _linkedInstall();
+      expect(
+        _lines(
+          resolved: install.resolved,
+          executable: './coverde',
+          script: install.library,
+          currentDirectory: install.binDirectory,
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('the first path entry decides the launcher', () {
+      final install = _linkedInstall();
+      final decoy = Directory.systemTemp.createTempSync('coverde_scope_decoy');
+      addTearDown(() => decoy.deleteSync(recursive: true));
+      File(p.join(decoy.path, 'coverde')).writeAsStringSync('nope');
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable:
+              '${decoy.path}$_pathListSeparator${install.binDirectory}',
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a launcher that points elsewhere is unknown', () {
+      final other = File(
+        p.join(
+          Directory.systemTemp.createTempSync('coverde_scope_other').path,
+          'other',
+        ),
+      )..createSync();
+      addTearDown(() => other.parent.deleteSync(recursive: true));
+      final install = _linkedInstall(linkTarget: other.path);
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: install.binDirectory,
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a dangling launcher is unknown', () {
+      final missingRoot = Directory.systemTemp.createTempSync(
+        'coverde_scope_missing',
+      );
+      addTearDown(() => missingRoot.deleteSync(recursive: true));
+      final missing = p.join(missingRoot.path, 'missing');
+      final install = _linkedInstall(linkTarget: missing);
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: install.binDirectory,
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('an absolute command outside install bin is unknown', () {
+      final install = _linkedInstall();
+      final command = File(
+        p.join(
+          Directory.systemTemp.createTempSync('coverde_scope_abs').path,
+          'coverde',
+        ),
+      )..createSync();
+      addTearDown(() => command.parent.deleteSync(recursive: true));
+      expect(
+        _lines(
+          resolved: install.resolved,
+          executable: command.path,
+          script: install.library,
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a relative command without a directory is unknown', () {
+      final install = _linkedInstall();
+      expect(
+        _lines(
+          resolved: install.resolved,
+          executable: './coverde',
+          script: install.library,
+        ),
+        ['executionScope: unknown'],
       );
     });
 
@@ -811,6 +1012,8 @@ List<String> _lines({
   String? script,
   String? executable,
   Uri? scriptUri,
+  String pathVariable = '',
+  String currentDirectory = '',
   Map<String, String> files = const {},
 }) {
   return resolveCliExecutionScope(
@@ -828,7 +1031,56 @@ List<String> _lines({
       version: '3.13.3',
     ),
     files: _MemoryFiles(files),
+    pathVariable: pathVariable,
+    currentDirectory: currentDirectory,
   ).logLines;
+}
+
+final _localScope = [
+  'executionScope: dart-install',
+  'source: local',
+  'name: coverde',
+  'version: 0.5.0-dev.1',
+  'path: /pkg',
+  'relative: false',
+];
+
+Map<String, String> _localFiles(String resolved) {
+  return {
+    _sibling(resolved, 'pubspec.lock'): _lock(
+      source: 'path',
+      description: {'path': '/pkg', 'relative': false},
+    ),
+  };
+}
+
+String get _pathListSeparator => Platform.isWindows ? ';' : ':';
+
+final class _LinkedInstall {
+  const _LinkedInstall({
+    required this.resolved,
+    required this.binDirectory,
+    required this.library,
+  });
+
+  final String resolved;
+  final String binDirectory;
+  final String library;
+}
+
+_LinkedInstall _linkedInstall({String? linkTarget}) {
+  final root = Directory.systemTemp.createTempSync('coverde_scope_link');
+  addTearDown(() => root.deleteSync(recursive: true));
+  final resolved = p.join(root.path, _bundle(kind: 'local'));
+  File(resolved).createSync(recursive: true);
+  final binDirectory = p.join(root.path, 'install', 'bin');
+  Directory(binDirectory).createSync(recursive: true);
+  Link(p.join(binDirectory, 'coverde')).createSync(linkTarget ?? resolved);
+  return _LinkedInstall(
+    resolved: resolved,
+    binDirectory: binDirectory,
+    library: p.join(p.dirname(p.dirname(resolved)), 'lib', 'coverde.so'),
+  );
 }
 
 String _launcher([String name = 'coverde']) => p.join('install', 'bin', name);

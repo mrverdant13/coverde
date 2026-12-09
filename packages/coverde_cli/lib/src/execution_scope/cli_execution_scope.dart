@@ -143,9 +143,9 @@ final class _MismatchedDartInstallCliExecutionScope
 /// The logged form of [url], or null when it cannot be shown safely.
 ///
 /// HTTP(S) credentials are removed, including a token with no password
-/// separator. Other schemes drop credentials only when they contain a
-/// password. A value that does not parse is omitted when it contains `://`,
-/// and kept otherwise.
+/// separator. An HTTP(S) query or fragment is removed too. Other schemes
+/// drop credentials only when they contain a password. A value that does
+/// not parse is omitted when it contains `://`, and kept otherwise.
 String? _loggedUrl(String? url) {
   if (url == null) return null;
   final Uri uri;
@@ -155,10 +155,18 @@ String? _loggedUrl(String? url) {
     if (url.contains('://')) return null;
     return url;
   }
-  final userInfo = uri.userInfo;
-  if (userInfo.isEmpty) return url;
   final http = uri.scheme == 'http' || uri.scheme == 'https';
-  if (!http && !userInfo.contains(':')) return url;
+  final userInfo = uri.userInfo;
+  if (http && (userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment)) {
+    return Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: uri.path,
+    ).toString();
+  }
+  if (userInfo.isEmpty) return url;
+  if (!userInfo.contains(':')) return url;
   return uri.replace(userInfo: '').toString();
 }
 
