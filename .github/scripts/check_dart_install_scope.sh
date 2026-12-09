@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# Install this repo with `dart install` and require the verbose scope lines.
+# Install this repo and require the verbose scope lines.
 #
-# Usage: check_dart_install_scope.sh local|git|hosted
+# Usage: check_dart_install_scope.sh install|dart-pub-global-activate local|git|hosted|path
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
-# and 3.11 keep that ref as several directory segments.
+# and 3.11 keep that ref as several directory segments for dart install.
 # Hosted installs the coverde package published on pub.dev.
+# Pub global path is checked on Dart 3.10, which still snapshots that source.
 set -euo pipefail
 
-source_kind="${1:?usage: check_dart_install_scope.sh local|git|hosted}"
+activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
+source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 # Keep the install out of the real Dart data home.
 if command -v cygpath >/dev/null 2>&1; then
-  export DART_DATA_HOME="$(cygpath -w "$work/home")"
+  DART_DATA_HOME="$(cygpath -w "$work/home")"
+  export DART_DATA_HOME
 else
   export DART_DATA_HOME="$work/home"
 fi
@@ -23,45 +26,110 @@ version="$(
     "$repo_root/packages/coverde_cli/pubspec.yaml"
 )"
 install_log="$work/install.log"
+pub_cache="$work/pub-cache"
 
-case "$source_kind" in
-  local)
-    dart install "$repo_root/packages/coverde_cli" | tee "$install_log"
-    ;;
-  git)
-    if [[ "$(git -C "$repo_root" rev-parse --is-shallow-repository)" == true ]]; then
-      git -C "$repo_root" fetch --unshallow origin
+prepare_git_repo() {
+  local ref="$1"
+  if [[ "$(git -C "$repo_root" rev-parse --is-shallow-repository)" == true ]]; then
+    git -C "$repo_root" fetch --unshallow origin
+  fi
+  bare="$work/coverde.git"
+  git init --bare "$bare"
+  git -C "$repo_root" push "$bare" "HEAD:refs/heads/$ref"
+}
+
+case "$activator" in
+  install)
+    case "$source_kind" in
+      local)
+        dart install "$repo_root/packages/coverde_cli" | tee "$install_log"
+        ;;
+      git)
+        prepare_git_repo e2e/dart-install
+        dart install "$bare" \
+          --git-path packages/coverde_cli \
+          --git-ref e2e/dart-install | tee "$install_log"
+        ;;
+      hosted)
+        dart install coverde | tee "$install_log"
+        ;;
+      *)
+        echo "unknown source: $source_kind" >&2
+        exit 2
+        ;;
+    esac
+    installed="$(
+      grep '^Installed:' "$install_log" | tail -n 1 | sed 's|^Installed: ||' || true
+    )"
+    if [[ -z "$installed" ]]; then
+      echo "dart install did not report an Installed: path" >&2
+      exit 1
     fi
-    bare="$work/coverde.git"
-    git init --bare "$bare"
-    git -C "$repo_root" push "$bare" HEAD:refs/heads/e2e/dart-install
-    dart install "$bare" \
-      --git-path packages/coverde_cli \
-      --git-ref e2e/dart-install | tee "$install_log"
+    if command -v cygpath >/dev/null 2>&1; then
+      installed="$(cygpath -u "$installed")"
+    fi
+    bin_dir="$(dirname -- "$installed")"
+    launcher_file="${installed##*/}"
     ;;
-  hosted)
-    dart install coverde | tee "$install_log"
+  dart-pub-global-activate)
+    if command -v cygpath >/dev/null 2>&1; then
+      PUB_CACHE="$(cygpath -w "$pub_cache")"
+      export PUB_CACHE
+      launcher_file="coverde.bat"
+    else
+      export PUB_CACHE="$pub_cache"
+      launcher_file="coverde"
+    fi
+    case "$source_kind" in
+      git)
+        prepare_git_repo e2e/pub-global
+        # Pub checks the commit out. Windows rejects the long fixture paths
+        # unless git is allowed to use paths past MAX_PATH.
+        if command -v cygpath >/dev/null 2>&1; then
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=core.longpaths
+          export GIT_CONFIG_VALUE_0=true
+        fi
+        dart pub global activate --source git "$bare" \
+          --git-path packages/coverde_cli \
+          --git-ref e2e/pub-global | tee "$install_log"
+        ;;
+      hosted)
+        dart pub global activate coverde | tee "$install_log"
+        ;;
+      path)
+        # This SDK still snapshots a path activation. The dev dependencies
+        # do not solve on it, and the executable does not use them.
+        pubspec="$repo_root/packages/coverde_cli/pubspec.yaml"
+        awk '
+          /^dev_dependencies:/ { skip = 1; next }
+          skip && /^[^[:space:]]/ { skip = 0 }
+          !skip { print }
+        ' "$pubspec" > "$pubspec.no-dev"
+        mv "$pubspec.no-dev" "$pubspec"
+        rm -f "$repo_root/packages/coverde_cli/pubspec.lock"
+        dart pub global activate --source path \
+          "$repo_root/packages/coverde_cli" | tee "$install_log"
+        ;;
+      *)
+        echo "unknown dart-pub-global-activate source: $source_kind" >&2
+        exit 2
+        ;;
+    esac
+    bin_dir="$pub_cache/bin"
+    installed="$bin_dir/$launcher_file"
+    if [[ ! -e "$installed" ]]; then
+      echo "pub global did not install $installed" >&2
+      exit 1
+    fi
     ;;
   *)
-    echo "unknown source: $source_kind" >&2
+    echo "unknown activator: $activator" >&2
     exit 2
     ;;
 esac
 
-installed="$(
-  grep '^Installed:' "$install_log" | tail -n 1 | sed 's|^Installed: ||' || true
-)"
-if [[ -z "$installed" ]]; then
-  echo "dart install did not report an Installed: path" >&2
-  exit 1
-fi
-if command -v cygpath >/dev/null 2>&1; then
-  installed="$(cygpath -u "$installed")"
-fi
-
 absent="$work/absent"
-bin_dir="$(dirname -- "$installed")"
-launcher_file="${installed##*/}"
 
 require() {
   if ! printf '%s\n' "$output" | grep -F -x -q -- "$1"; then
@@ -70,33 +138,92 @@ require() {
   fi
 }
 
+require_package_path() {
+  local expected actual norm_actual norm_expected
+  expected="$repo_root/packages/coverde_cli"
+  if command -v cygpath >/dev/null 2>&1; then
+    expected="$(cygpath -w "$expected")"
+  fi
+  actual="$(
+    printf '%s\n' "$output" | grep -F 'path: ' | head -n 1 || true
+  )"
+  actual="${actual#path: }"
+  norm_actual="${actual//\\//}"
+  norm_expected="${expected//\\//}"
+  norm_actual="${norm_actual%/}"
+  norm_expected="${norm_expected%/}"
+  if command -v cygpath >/dev/null 2>&1; then
+    norm_actual="${norm_actual,,}"
+    norm_expected="${norm_expected,,}"
+  fi
+  if [[ "$norm_actual" != "$norm_expected" ]]; then
+    echo "path mismatch: [$actual] expected [$expected]" >&2
+    exit 1
+  fi
+}
+
 check_invocation() {
-  if ! output="$("$@" --verbose --no-update-check rm "$absent" 2>&1)"; then
+  # COVERDE_VERBOSE keeps `--verbose` off the command line. The Windows
+  # launcher forwards those arguments to `pub global run` until a snapshot
+  # exists, and pub then prints a log line that fails the job.
+  if ! output="$(COVERDE_VERBOSE=true "$@" --no-update-check rm "$absent" 2>&1)"; then
     printf '%s\n' "$output"
     exit 1
   fi
   output="${output//$'\r'/}"
   printf '%s\n' "$output"
-  require "executionScope: dart-install"
   require "name: coverde"
-  case "$source_kind" in
-    local)
-      require "version: $version"
-      require "source: local"
-      require "relative: false"
+  case "$activator" in
+    install)
+      require "executionScope: dart-install"
+      case "$source_kind" in
+        local)
+          require "version: $version"
+          require "source: local"
+          require "relative: false"
+          ;;
+        git)
+          require "version: $version"
+          require "source: git"
+          require "path: packages/coverde_cli"
+          require "ref: e2e/dart-install"
+          require "resolved-ref: $(git -C "$repo_root" rev-parse HEAD)"
+          ;;
+        hosted)
+          require "source: hosted"
+          require "url: https://pub.dev"
+          hosted_version="$(_hosted_version)" || exit 1
+          require "version: $hosted_version"
+          ;;
+      esac
       ;;
-    git)
-      require "version: $version"
-      require "source: git"
-      require "path: packages/coverde_cli"
-      require "ref: e2e/dart-install"
-      require "resolved-ref: $(git -C "$repo_root" rev-parse HEAD)"
-      ;;
-    hosted)
-      require "source: hosted"
-      require "url: https://pub.dev"
-      hosted_version="$(_hosted_version)" || exit 1
-      require "version: $hosted_version"
+    dart-pub-global-activate)
+      require "executionScope: dart-pub-global-activate"
+      case "$source_kind" in
+        git)
+          require "version: $version"
+          require "source: git"
+          require "path: packages/coverde_cli"
+          require "ref: e2e/pub-global"
+          require "resolved-ref: $(git -C "$repo_root" rev-parse HEAD)"
+          if printf '%s\n' "$output" | grep -E -q '^url:'; then
+            echo "git log included a url line" >&2
+            exit 1
+          fi
+          ;;
+        hosted)
+          require "source: hosted"
+          require "url: https://pub.dev"
+          hosted_version="$(_hosted_lock_version)" || exit 1
+          require "version: $hosted_version"
+          ;;
+        path)
+          require "version: $version"
+          require "source: path"
+          require "relative: false"
+          require_package_path
+          ;;
+      esac
       ;;
   esac
 }
@@ -114,6 +241,31 @@ _hosted_version() {
   )"
   if [[ -z "$version" ]]; then
     echo "resolved executable has no hosted version: $resolved" >&2
+    return 1
+  fi
+  printf '%s\n' "$version"
+}
+
+# Pub global keeps the hosted version in the activated lockfile.
+_hosted_lock_version() {
+  local lock version
+  lock="$pub_cache/global_packages/coverde/pubspec.lock"
+  if [[ ! -f "$lock" ]]; then
+    echo "activated lock is missing: $lock" >&2
+    return 1
+  fi
+  version="$(
+    awk '
+      /^  coverde:$/ { found = 1; next }
+      found && /^  [^ ]/ { exit }
+      found && /^    version: / {
+        print $2
+        exit
+      }
+    ' "$lock" | tr -d '"'
+  )"
+  if [[ -z "$version" ]]; then
+    echo "activated lock has no coverde version" >&2
     return 1
   fi
   printf '%s\n' "$version"
