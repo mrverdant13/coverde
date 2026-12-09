@@ -98,6 +98,16 @@ case "$activator" in
         dart pub global activate coverde | tee "$install_log"
         ;;
       path)
+        # This SDK still snapshots a path activation. The dev dependencies
+        # do not solve on it, and the executable does not use them.
+        pubspec="$repo_root/packages/coverde_cli/pubspec.yaml"
+        awk '
+          /^dev_dependencies:/ { skip = 1; next }
+          skip && /^[^[:space:]]/ { skip = 0 }
+          !skip { print }
+        ' "$pubspec" > "$pubspec.no-dev"
+        mv "$pubspec.no-dev" "$pubspec"
+        rm -f "$repo_root/packages/coverde_cli/pubspec.lock"
         dart pub global activate --source path \
           "$repo_root/packages/coverde_cli" | tee "$install_log"
         ;;

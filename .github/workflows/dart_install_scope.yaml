@@ -1,4 +1,4 @@
-name: Dart install scope
+name: Dart execution scope
 
 concurrency:
   cancel-in-progress: true
