@@ -861,9 +861,8 @@ packages:
         'coverde_scope_dangling',
       );
       addTearDown(() => decoy.deleteSync(recursive: true));
-      Link(
-        p.join(decoy.path, 'coverde'),
-      ).createSync(p.join(decoy.path, 'missing'));
+      Link(p.join(decoy.path, 'coverde'))
+          .createSync(p.join(decoy.path, 'missing'));
       expect(
         _lines(
           resolved: install.resolved,
@@ -1112,6 +1111,251 @@ packages:
       expect(scope.logLines, ['executionScope: unknown']);
     });
 
+    test('a hosted pub global snapshot reads the cache lockfile', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {
+                'name': 'coverde',
+                'sha256': 'abc',
+                'url': 'https://token@pub.dev/api',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev/api',
+        ],
+      );
+    });
+
+    test('a git pub global snapshot omits the repository url', () {
+      const sha = 'd1aedbf4497f0e71cc149df9fdb1d31361d74984';
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): _lock(
+              source: 'git',
+              description: {
+                'path': 'packages/coverde_cli',
+                'ref': 'e2e/pub-global',
+                'resolved-ref': sha,
+                'url': 'https://user:secret@github.com/org/repo.git',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: packages/coverde_cli',
+          'ref: e2e/pub-global',
+          'resolved-ref: $sha',
+        ],
+      );
+    });
+
+    test('a git pub global snapshot can omit empty details', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): _lock(
+              source: 'git',
+              description: {'url': 'git@github.com:org/repo.git'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test(
+      'a hosted pub global url is omitted when the description is not a map',
+      () {
+        final script = _globalSnapshot();
+        expect(
+          _lines(
+            resolved: 'dart',
+            script: script,
+            files: {
+              _globalLock(script): '''
+packages:
+  coverde:
+    dependency: "direct main"
+    description: plain
+    source: hosted
+    version: "0.5.0-dev.1"
+''',
+            },
+          ),
+          [
+            'executionScope: dart-pub-global-activate',
+            'source: hosted',
+            'name: coverde',
+            'version: 0.5.0-dev.1',
+          ],
+        );
+      },
+    );
+
+    test('an unreadable pub global version is omitted', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              version: 'not-a-version',
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+        ],
+      );
+    });
+
+    test('a path lock source omits the pub global source', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): _lock(
+              source: 'path',
+              version: '1.2.3',
+              description: {'path': '/pkg', 'relative': true},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'name: coverde',
+          'version: 1.2.3',
+        ],
+      );
+    });
+
+    test('a missing pub global lock keeps the name', () {
+      expect(_lines(resolved: 'dart', script: _globalSnapshot()), [
+        'executionScope: dart-pub-global-activate',
+        'name: coverde',
+      ]);
+    });
+
+    test('a broken pub global lock keeps the name', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_globalLock(script): 'a: ['},
+        ),
+        ['executionScope: dart-pub-global-activate', 'name: coverde'],
+      );
+    });
+
+    test('a path pub global snapshot reads the package pubspec', () {
+      final script = _pathSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_pathPubspec(script): _pubspec()},
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: path',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: pkg',
+          'relative: false',
+        ],
+      );
+    });
+
+    test('a dartdev path snapshot uses the same source', () {
+      final script = _pathSnapshot(tool: 'dartdev');
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_pathPubspec(script): _pubspec(version: '1.2.3')},
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: path',
+          'name: coverde',
+          'version: 1.2.3',
+          'path: pkg',
+          'relative: false',
+        ],
+      );
+    });
+
+    test('a path pubspec with another name omits the version', () {
+      final script = _pathSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_pathPubspec(script): _pubspec(name: 'other')},
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: path',
+          'name: coverde',
+          'path: pkg',
+          'relative: false',
+        ],
+      );
+    });
+
+    test('a snapshot outside the pub global directories stays unknown', () {
+      expect(_lines(resolved: 'dart', script: p.join('bin', 'coverde.dart')), [
+        'executionScope: unknown',
+      ]);
+    });
+
+    test('a script uri with a query stays unknown', () {
+      expect(
+        _lines(
+          resolved: 'dart',
+          scriptUri: Uri.parse(
+            'file:///global_packages/coverde/bin/coverde.snapshot?token=1',
+          ),
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
     test('the default reader does not throw for this process', () {
       expect(
         resolveCliExecutionScope(PlatformSnapshot.current()),
@@ -1244,6 +1488,40 @@ _LinkedInstall _linkedInstall({String? linkTarget}) {
 }
 
 String _launcher([String name = 'coverde']) => p.join('install', 'bin', name);
+
+String _globalSnapshot() {
+  return p.join(
+    'global_packages',
+    'coverde',
+    'bin',
+    'coverde.dart-3.13.3.snapshot',
+  );
+}
+
+String _globalLock(String script) =>
+    p.join(p.dirname(p.dirname(script)), 'pubspec.lock');
+
+String _pathSnapshot({String tool = 'pub'}) {
+  return p.join(
+    'pkg',
+    '.dart_tool',
+    tool,
+    'bin',
+    'coverde',
+    'coverde.dart-3.10.0.snapshot',
+  );
+}
+
+String _pathPubspec(String script) {
+  return p.join(
+    p.dirname(p.dirname(p.dirname(p.dirname(p.dirname(script))))),
+    'pubspec.yaml',
+  );
+}
+
+String _pubspec({String name = 'coverde', String version = '0.5.0-dev.1'}) {
+  return 'name: $name\nversion: $version\n';
+}
 
 String _bundle({
   required String kind,

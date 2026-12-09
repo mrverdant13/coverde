@@ -28,10 +28,11 @@ final class IoExecutionScopeFiles implements ExecutionScopeFiles {
 
 /// The execution scope of [snapshot].
 ///
-/// Recognizes a `dart install` executable. [files] reads the lockfile and
-/// pubspec beside its app bundle. [pathVariable] and [currentDirectory]
-/// resolve a bare or relative launcher. [executeCommands] are the programs
-/// that perform the execute check. Every other process is unknown.
+/// Recognizes a `dart install` executable and a `dart pub global activate`
+/// snapshot. [files] reads the lockfile and pubspec for that layout.
+/// [pathVariable] and [currentDirectory] resolve a bare or relative install
+/// launcher. [executeCommands] are the programs that perform the execute
+/// check. Every other process is unknown.
 CliExecutionScope resolveCliExecutionScope(
   PlatformSnapshot snapshot, {
   ExecutionScopeFiles files = const IoExecutionScopeFiles(),
@@ -45,8 +46,10 @@ CliExecutionScope resolveCliExecutionScope(
     currentDirectory: currentDirectory,
     executeCommands: executeCommands,
   );
-  if (bundle == null) return const UnknownCliExecutionScope();
-  return _fromBundle(bundle, files);
+  if (bundle != null) return _fromBundle(bundle, files);
+  final global = _pubGlobal(snapshot);
+  if (global == null) return const UnknownCliExecutionScope();
+  return _fromPubGlobal(global, files);
 }
 
 _Bundle? _recognized(
@@ -332,6 +335,117 @@ DartInstallCliExecutionScope _scope(
       version: version,
       path: _string(description, 'path'),
       relative: _bool(description, 'relative'),
+    ),
+  };
+}
+
+/// A pub global process is `dart` running the activated snapshot.
+///
+/// The shell or batch stub is not this process. `dart pub global run` keeps
+/// the source entry point, so it stays unknown.
+_PubGlobal? _pubGlobal(PlatformSnapshot snapshot) {
+  final script = _locationPath(snapshot.script);
+  if (script.isEmpty) return null;
+  return _cachedGlobal(script) ?? _pathGlobal(script);
+}
+
+/// `global_packages/<package>/bin/<snapshot>` for hosted and git.
+_CachedPubGlobal? _cachedGlobal(String script) {
+  final segments = _segments(script);
+  if (segments.length < 4 ||
+      segments[segments.length - 2] != 'bin' ||
+      segments[segments.length - 4] != 'global_packages') {
+    return null;
+  }
+  return _CachedPubGlobal(
+    package: segments[segments.length - 3],
+    lockDirectory: p.joinAll(segments.sublist(0, segments.length - 2)),
+  );
+}
+
+/// `<package>/.dart_tool/pub|dartdev/bin/<package>/<snapshot>`.
+_PathPubGlobal? _pathGlobal(String script) {
+  final segments = _segments(script);
+  final tool = segments.length < 6 ? '' : segments[segments.length - 4];
+  if (segments.length < 6 ||
+      segments[segments.length - 3] != 'bin' ||
+      (tool != 'pub' && tool != 'dartdev') ||
+      segments[segments.length - 5] != '.dart_tool') {
+    return null;
+  }
+  return _PathPubGlobal(
+    package: segments[segments.length - 2],
+    packageRoot: p.joinAll(segments.sublist(0, segments.length - 5)),
+  );
+}
+
+sealed class _PubGlobal {
+  const _PubGlobal(this.package);
+
+  final String package;
+}
+
+final class _CachedPubGlobal extends _PubGlobal {
+  const _CachedPubGlobal({required String package, required this.lockDirectory})
+    : super(package);
+
+  final String lockDirectory;
+}
+
+final class _PathPubGlobal extends _PubGlobal {
+  const _PathPubGlobal({required String package, required this.packageRoot})
+    : super(package);
+
+  final String packageRoot;
+}
+
+DartPubGlobalActivateCliExecutionScope _fromPubGlobal(
+  _PubGlobal global,
+  ExecutionScopeFiles files,
+) {
+  return switch (global) {
+    _CachedPubGlobal() => _fromCached(global, files),
+    _PathPubGlobal() => PathDartPubGlobalActivateCliExecutionScope(
+      name: global.package,
+      version: _pubspecVersion(global.packageRoot, files, global.package),
+      path: global.packageRoot,
+      relative: false,
+    ),
+  };
+}
+
+DartPubGlobalActivateCliExecutionScope _fromCached(
+  _CachedPubGlobal global,
+  ExecutionScopeFiles files,
+) {
+  final entry = _directMain(
+    _yamlMap(files.read(p.join(global.lockDirectory, 'pubspec.lock'))),
+    global.package,
+  );
+  if (entry == null) {
+    return DartPubGlobalActivateCliExecutionScope.omitted(
+      name: global.package,
+      version: null,
+    );
+  }
+  final version = _parseVersion(entry['version']);
+  final description = _yamlMapValue(entry['description']);
+  return switch (entry['source']) {
+    'hosted' => HostedDartPubGlobalActivateCliExecutionScope(
+      name: global.package,
+      version: version,
+      url: _string(description, 'url'),
+    ),
+    'git' => GitDartPubGlobalActivateCliExecutionScope(
+      name: global.package,
+      version: version,
+      ref: _string(description, 'ref'),
+      resolvedRef: _string(description, 'resolved-ref'),
+      path: _string(description, 'path'),
+    ),
+    _ => DartPubGlobalActivateCliExecutionScope.omitted(
+      name: global.package,
+      version: version,
     ),
   };
 }

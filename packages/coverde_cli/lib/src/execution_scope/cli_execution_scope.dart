@@ -135,6 +135,131 @@ final class _MismatchedDartInstallCliExecutionScope
   });
 }
 
+/// Started from a `dart pub global activate` snapshot.
+///
+/// Hosted and git read the lockfile in `global_packages`. A path snapshot
+/// reads the package pubspec. A lockfile with neither hosted nor git source
+/// keeps the scope and omits the source.
+sealed class DartPubGlobalActivateCliExecutionScope extends CliExecutionScope {
+  /// Creates a pub global scope.
+  const DartPubGlobalActivateCliExecutionScope({
+    required this.name,
+    required this.version,
+  });
+
+  /// A pub global activation whose lockfile has no hosted or git source.
+  const factory DartPubGlobalActivateCliExecutionScope.omitted({
+    required String name,
+    required Version? version,
+  }) = _OmittedDartPubGlobalActivateCliExecutionScope;
+
+  /// The package name from the snapshot directory.
+  final String name;
+
+  /// The package version, when it parses.
+  final Version? version;
+
+  String? get _source => null;
+
+  List<String> get _details => const [];
+
+  @override
+  List<String> get logLines => [
+    'executionScope: dart-pub-global-activate',
+    if (_source case final source?) 'source: $source',
+    'name: $name',
+    if (version != null) 'version: $version',
+    ..._details,
+  ];
+}
+
+/// A globally activated package downloaded from a pub host.
+final class HostedDartPubGlobalActivateCliExecutionScope
+    extends DartPubGlobalActivateCliExecutionScope {
+  /// Creates a hosted pub global scope.
+  const HostedDartPubGlobalActivateCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.url,
+  });
+
+  /// The pub host, such as `https://pub.dev`.
+  final String? url;
+
+  @override
+  String? get _source => 'hosted';
+
+  @override
+  List<String> get _details => [
+    if (_loggedUrl(url) case final logged?) 'url: $logged',
+  ];
+}
+
+/// A globally activated package resolved from a git repository.
+final class GitDartPubGlobalActivateCliExecutionScope
+    extends DartPubGlobalActivateCliExecutionScope {
+  /// Creates a git pub global scope.
+  const GitDartPubGlobalActivateCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.ref,
+    required this.resolvedRef,
+    required this.path,
+  });
+
+  /// The requested git ref.
+  final String? ref;
+
+  /// The commit the lockfile resolved.
+  final String? resolvedRef;
+
+  /// The package path inside the repository, including `.`.
+  final String? path;
+
+  @override
+  String? get _source => 'git';
+
+  @override
+  List<String> get _details => [
+    if (path != null) 'path: $path',
+    if (ref != null) 'ref: $ref',
+    if (resolvedRef != null) 'resolved-ref: $resolvedRef',
+  ];
+}
+
+/// A globally activated package loaded from a directory on disk.
+final class PathDartPubGlobalActivateCliExecutionScope
+    extends DartPubGlobalActivateCliExecutionScope {
+  /// Creates a path pub global scope.
+  const PathDartPubGlobalActivateCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.path,
+    required this.relative,
+  });
+
+  /// The package directory that contains the snapshot.
+  final String path;
+
+  /// Path activation is recorded after the directory is absolute.
+  final bool relative;
+
+  @override
+  String? get _source => 'path';
+
+  @override
+  List<String> get _details => ['path: $path', 'relative: $relative'];
+}
+
+/// A pub global activation whose lockfile has no hosted or git source.
+final class _OmittedDartPubGlobalActivateCliExecutionScope
+    extends DartPubGlobalActivateCliExecutionScope {
+  const _OmittedDartPubGlobalActivateCliExecutionScope({
+    required super.name,
+    required super.version,
+  });
+}
+
 /// The logged form of [url], or null when it cannot be shown safely.
 ///
 /// HTTP(S) credentials are removed, including a token with no password
