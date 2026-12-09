@@ -616,6 +616,74 @@ packages:
       );
     });
 
+    test('the process directory is used when none is given', () {
+      final install = _linkedInstall();
+      final previous = Directory.current;
+      Directory.current = install.binDirectory;
+      addTearDown(() => Directory.current = previous);
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: '.',
+          currentDirectory: null,
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a missing working directory skips a relative path entry', () {
+      final install = _linkedInstall();
+      final lines = IOOverrides.runZoned(
+        () => _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: '.$_pathListSeparator${install.binDirectory}',
+          currentDirectory: null,
+          files: _localFiles(install.resolved),
+        ),
+        getCurrentDirectory: () => throw const FileSystemException('gone'),
+      );
+      expect(lines, _localScope);
+    });
+
+    test('a missing working directory does not abort an install launcher', () {
+      final resolved = _bundle(kind: 'local');
+      final lines = IOOverrides.runZoned(
+        () => _lines(
+          resolved: resolved,
+          currentDirectory: null,
+          files: _localFiles(resolved),
+        ),
+        getCurrentDirectory: () => throw const FileSystemException('gone'),
+      );
+      expect(lines, _localScope);
+    });
+
+    test('a parent segment follows the filesystem', () {
+      // Windows may collapse ".." before opening a directory link.
+      if (Platform.isWindows) return;
+      final install = _linkedInstall();
+      final wrong = Directory.systemTemp.createTempSync('coverde_scope_wrong');
+      addTearDown(() => wrong.deleteSync(recursive: true));
+      final inner = Directory(p.join(install.binDirectory, 'inner'))
+        ..createSync();
+      Link(p.join(wrong.path, 'link')).createSync(inner.path);
+      final decoy = File(p.join(wrong.path, 'coverde'))
+        ..writeAsStringSync('nope');
+      _allowExecute(decoy.path);
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: p.join(wrong.path, 'link', '..'),
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
     test('an empty path entry that is not the launcher is skipped', () {
       final install = _linkedInstall();
       final current = Directory.systemTemp.createTempSync('coverde_scope_cwd');
@@ -662,6 +730,28 @@ packages:
         ),
         ['executionScope: unknown'],
       );
+    });
+
+    test('an execute bit for another user does not hide the launcher', () {
+      final install = _linkedInstall();
+      final decoy = Directory.systemTemp.createTempSync('coverde_scope_other');
+      addTearDown(() => decoy.deleteSync(recursive: true));
+      final command = File(p.join(decoy.path, 'coverde'))
+        ..writeAsStringSync('nope');
+      if (!Platform.isWindows) {
+        final result = Process.runSync('chmod', ['001', command.path]);
+        if (result.exitCode != 0) fail('${result.stderr}');
+      }
+      final lines = _lines(
+        resolved: install.resolved,
+        script: install.library,
+        pathVariable: '${decoy.path}$_pathListSeparator${install.binDirectory}',
+        files: _localFiles(install.resolved),
+      );
+      final expected = Platform.isWindows
+          ? ['executionScope: unknown']
+          : _localScope;
+      expect(lines, expected);
     });
 
     test('a file the shell cannot run is skipped', () {
@@ -1027,7 +1117,7 @@ List<String> _lines({
   String? executable,
   Uri? scriptUri,
   String pathVariable = '',
-  String currentDirectory = '',
+  String? currentDirectory = '',
   Map<String, String> files = const {},
 }) {
   return resolveCliExecutionScope(

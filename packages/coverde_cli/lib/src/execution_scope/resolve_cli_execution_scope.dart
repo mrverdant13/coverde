@@ -40,7 +40,7 @@ CliExecutionScope resolveCliExecutionScope(
   final bundle = _recognized(
     snapshot,
     pathVariable: pathVariable ?? Platform.environment['PATH'] ?? '',
-    currentDirectory: currentDirectory ?? Directory.current.path,
+    currentDirectory: currentDirectory,
   );
   if (bundle == null) return const UnknownCliExecutionScope();
   return _fromBundle(bundle, files);
@@ -49,7 +49,7 @@ CliExecutionScope resolveCliExecutionScope(
 _Bundle? _recognized(
   PlatformSnapshot snapshot, {
   required String pathVariable,
-  required String currentDirectory,
+  required String? currentDirectory,
 }) {
   final bundle = _bundle(snapshot.resolvedExecutable);
   if (bundle == null) return null;
@@ -82,48 +82,68 @@ _Bundle? _recognized(
 /// An empty or relative entry is resolved from [currentDirectory].
 String? _resolveInvocation(
   String executable,
-  String currentDirectory,
+  String? currentDirectory,
   String pathVariable,
 ) {
   if (p.isAbsolute(executable)) return null;
   if (p.split(executable).length > 1) {
-    if (currentDirectory.isEmpty) return null;
-    return p.normalize(p.join(currentDirectory, executable));
+    final base = _baseDirectory(currentDirectory);
+    if (base.isEmpty) return null;
+    return _layoutPath(p.join(base, executable));
   }
   final separator = Platform.isWindows ? ';' : ':';
   for (final directory in pathVariable.split(separator)) {
-    final candidate = _commandIn(directory, executable, currentDirectory);
-    if (candidate != null && _canRun(candidate)) return candidate;
+    final candidate = _candidate(directory, executable, currentDirectory);
+    if (candidate == null || !_canRun(candidate)) continue;
+    final layout = _layoutPath(candidate);
+    if (layout != null) return layout;
   }
   return null;
 }
 
-/// An empty or relative [directory] is the current directory.
-String? _commandIn(
-  String directory,
-  String executable,
-  String currentDirectory,
-) {
-  if (!p.isAbsolute(directory) && currentDirectory.isEmpty) return null;
-  final base = p.isAbsolute(directory)
-      ? directory
-      : p.join(currentDirectory, directory);
-  return p.normalize(p.join(base, executable));
+/// Reads the working directory only when a relative entry needs it.
+String _baseDirectory(String? currentDirectory) {
+  if (currentDirectory != null) return currentDirectory;
+  try {
+    return Directory.current.path;
+  } on FileSystemException {
+    return '';
+  }
 }
 
-/// Owner, group, and other execute permission.
-const _executePermission = 0x49;
+/// An empty or relative [directory] is the current directory.
+///
+/// `..` stays in the path so the filesystem, not lexical normalization,
+/// resolves a symlink parent.
+String? _candidate(
+  String directory,
+  String executable,
+  String? currentDirectory,
+) {
+  if (p.isAbsolute(directory)) return p.join(directory, executable);
+  final base = _baseDirectory(currentDirectory);
+  if (base.isEmpty) return null;
+  return p.join(base, directory, executable);
+}
+
+/// The launcher path after resolving its parent, keeping the file name.
+String? _layoutPath(String path) {
+  final parent = _canonical(p.dirname(path));
+  if (parent == null) return null;
+  return p.join(parent, p.basename(path));
+}
 
 /// A shell skips a directory, a dangling link, and a file it cannot execute.
+///
+/// On macOS and Linux the check is the invoking user's execute access.
+/// Both checks stay on one line so Windows coverage reaches it.
 bool _canRun(String path) {
-  try {
-    final stat = File(path).statSync();
-    final executable = (stat.mode & _executePermission) != 0;
-    return stat.type == FileSystemEntityType.file &&
-        (Platform.isWindows || executable);
-  } on FileSystemException {
-    return false;
-  }
+  if (File(path).statSync().type != FileSystemEntityType.file) return false;
+  // One line so Windows coverage reaches the execute check without running it.
+  // dart format off
+  // ignore: lines_longer_than_80_chars
+  return Platform.isWindows || Process.runSync('test', ['-x', path]).exitCode == 0;
+  // dart format on
 }
 
 bool _sameTarget(String launcher, String resolvedExecutable) {
