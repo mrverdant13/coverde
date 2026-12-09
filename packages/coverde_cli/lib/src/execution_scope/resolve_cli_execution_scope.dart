@@ -78,8 +78,8 @@ _Bundle? _recognized(
   return bundle;
 }
 
-/// A bare name is the first matching entry on [pathVariable]. A relative
-/// path is resolved from [currentDirectory].
+/// A bare name is the first command a shell would run from [pathVariable].
+/// An empty or relative entry is resolved from [currentDirectory].
 String? _resolveInvocation(
   String executable,
   String currentDirectory,
@@ -92,16 +92,38 @@ String? _resolveInvocation(
   }
   final separator = Platform.isWindows ? ';' : ':';
   for (final directory in pathVariable.split(separator)) {
-    if (directory.isEmpty) continue;
-    final candidate = p.join(directory, executable);
-    if (_exists(candidate)) return candidate;
+    final candidate = _commandIn(directory, executable, currentDirectory);
+    if (candidate != null && _canRun(candidate)) return candidate;
   }
   return null;
 }
 
-bool _exists(String path) {
-  return FileSystemEntity.typeSync(path, followLinks: false) !=
-      FileSystemEntityType.notFound;
+/// An empty or relative [directory] is the current directory.
+String? _commandIn(
+  String directory,
+  String executable,
+  String currentDirectory,
+) {
+  if (!p.isAbsolute(directory) && currentDirectory.isEmpty) return null;
+  final base = p.isAbsolute(directory)
+      ? directory
+      : p.join(currentDirectory, directory);
+  return p.normalize(p.join(base, executable));
+}
+
+/// Owner, group, and other execute permission.
+const _executePermission = 0x49;
+
+/// A shell skips a directory, a dangling link, and a file it cannot execute.
+bool _canRun(String path) {
+  try {
+    final stat = File(path).statSync();
+    final executable = (stat.mode & _executePermission) != 0;
+    return stat.type == FileSystemEntityType.file &&
+        (Platform.isWindows || executable);
+  } on FileSystemException {
+    return false;
+  }
 }
 
 bool _sameTarget(String launcher, String resolvedExecutable) {

@@ -311,8 +311,8 @@ void main() {
           'executionScope: dart-install',
           'source: hosted',
           'name: coverde',
-            'version: 0.5.0-dev.1',
-            ?entry.value,
+          'version: 0.5.0-dev.1',
+          ?entry.value,
         ], reason: entry.key);
       }
     });
@@ -588,6 +588,50 @@ packages:
       );
     });
 
+    test('an empty path entry is the current directory', () {
+      final install = _linkedInstall();
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: _pathListSeparator,
+          currentDirectory: install.binDirectory,
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a dot path entry is the current directory', () {
+      final install = _linkedInstall();
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: '.',
+          currentDirectory: install.binDirectory,
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('an empty path entry that is not the launcher is skipped', () {
+      final install = _linkedInstall();
+      final current = Directory.systemTemp.createTempSync('coverde_scope_cwd');
+      addTearDown(() => current.deleteSync(recursive: true));
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable: '$_pathListSeparator${install.binDirectory}',
+          currentDirectory: current.path,
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
     test('a relative command that targets the bundle is a dart install', () {
       final install = _linkedInstall();
       expect(
@@ -602,11 +646,13 @@ packages:
       );
     });
 
-    test('the first path entry decides the launcher', () {
+    test('the first executable path entry decides the launcher', () {
       final install = _linkedInstall();
       final decoy = Directory.systemTemp.createTempSync('coverde_scope_decoy');
       addTearDown(() => decoy.deleteSync(recursive: true));
-      File(p.join(decoy.path, 'coverde')).writeAsStringSync('nope');
+      final command = File(p.join(decoy.path, 'coverde'))
+        ..writeAsStringSync('nope');
+      _allowExecute(command.path);
       expect(
         _lines(
           resolved: install.resolved,
@@ -618,6 +664,40 @@ packages:
       );
     });
 
+    test('a file the shell cannot run is skipped', () {
+      final install = _linkedInstall();
+      final decoy = Directory.systemTemp.createTempSync('coverde_scope_mode');
+      addTearDown(() => decoy.deleteSync(recursive: true));
+      File(p.join(decoy.path, 'coverde')).writeAsStringSync('nope');
+      final lines = _lines(
+        resolved: install.resolved,
+        script: install.library,
+        pathVariable: '${decoy.path}$_pathListSeparator${install.binDirectory}',
+        files: _localFiles(install.resolved),
+      );
+      final expected = Platform.isWindows
+          ? ['executionScope: unknown']
+          : _localScope;
+      expect(lines, expected);
+    });
+
+    test('a directory on the path is skipped', () {
+      final install = _linkedInstall();
+      final decoy = Directory.systemTemp.createTempSync('coverde_scope_dir');
+      addTearDown(() => decoy.deleteSync(recursive: true));
+      Directory(p.join(decoy.path, 'coverde')).createSync();
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable:
+              '${decoy.path}$_pathListSeparator${install.binDirectory}',
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
     test('a launcher that points elsewhere is unknown', () {
       final other = File(
         p.join(
@@ -626,6 +706,7 @@ packages:
         ),
       )..createSync();
       addTearDown(() => other.parent.deleteSync(recursive: true));
+      _allowExecute(other.path);
       final install = _linkedInstall(linkTarget: other.path);
       expect(
         _lines(
@@ -637,16 +718,36 @@ packages:
       );
     });
 
-    test('a dangling launcher is unknown', () {
+    test('a dangling path entry is skipped', () {
+      final install = _linkedInstall();
+      final decoy = Directory.systemTemp.createTempSync(
+        'coverde_scope_dangling',
+      );
+      addTearDown(() => decoy.deleteSync(recursive: true));
+      Link(
+        p.join(decoy.path, 'coverde'),
+      ).createSync(p.join(decoy.path, 'missing'));
+      expect(
+        _lines(
+          resolved: install.resolved,
+          script: install.library,
+          pathVariable:
+              '${decoy.path}$_pathListSeparator${install.binDirectory}',
+          files: _localFiles(install.resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a bundle path that cannot be resolved is unknown', () {
+      final install = _linkedInstall();
       final missingRoot = Directory.systemTemp.createTempSync(
         'coverde_scope_missing',
       );
       addTearDown(() => missingRoot.deleteSync(recursive: true));
-      final missing = p.join(missingRoot.path, 'missing');
-      final install = _linkedInstall(linkTarget: missing);
       expect(
         _lines(
-          resolved: install.resolved,
+          resolved: p.join(missingRoot.path, _bundle(kind: 'local')),
           script: install.library,
           pathVariable: install.binDirectory,
         ),
@@ -969,6 +1070,12 @@ Map<String, String> _localFiles(String resolved) {
 
 String get _pathListSeparator => Platform.isWindows ? ';' : ':';
 
+void _allowExecute(String path) {
+  if (Platform.isWindows) return;
+  final result = Process.runSync('chmod', ['a+x', path]);
+  if (result.exitCode != 0) fail('${result.stderr}');
+}
+
 final class _LinkedInstall {
   const _LinkedInstall({
     required this.resolved,
@@ -986,6 +1093,7 @@ _LinkedInstall _linkedInstall({String? linkTarget}) {
   addTearDown(() => root.deleteSync(recursive: true));
   final resolved = p.join(root.path, _bundle(kind: 'local'));
   File(resolved).createSync(recursive: true);
+  _allowExecute(resolved);
   final binDirectory = p.join(root.path, 'install', 'bin');
   Directory(binDirectory).createSync(recursive: true);
   Link(p.join(binDirectory, 'coverde')).createSync(linkTarget ?? resolved);
