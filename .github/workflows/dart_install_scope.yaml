@@ -9,7 +9,12 @@ on:
 
 jobs:
   sdk-matrix:
-    name: ${{ matrix.activator == 'pub-global' && 'pub-global' || 'dart install' }} ${{ matrix.source }} (${{ matrix.sdk }}, ${{ matrix.os }})
+    name: >-
+      ${{ case(
+        matrix.activator == 'install', 'dart install',
+        matrix.activator == 'dart-pub-global-activate', 'dart pub global activate',
+        'unknown activator'
+      ) }} ${{ matrix.source }} (${{ matrix.sdk }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -18,83 +23,91 @@ jobs:
           - os: ubuntu-latest
             sdk: 3.10.0
             source: local
+            activator: install
           - os: ubuntu-latest
             sdk: 3.10.0
             source: git
+            activator: install
           - os: ubuntu-latest
             sdk: 3.12.0
             source: git
+            activator: install
           - os: ubuntu-latest
             sdk: stable
             source: local
+            activator: install
           - os: ubuntu-latest
             sdk: stable
             source: git
+            activator: install
           - os: windows-latest
             sdk: stable
             source: local
+            activator: install
           - os: ubuntu-latest
             sdk: stable
             source: hosted
+            activator: install
           - os: windows-latest
             sdk: stable
             source: hosted
+            activator: install
           - os: ubuntu-latest
             sdk: 3.10.0
             source: git
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: ubuntu-latest
             sdk: 3.12.0
             source: git
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: ubuntu-latest
             sdk: stable
             source: git
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: windows-latest
             sdk: 3.10.0
             source: git
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: windows-latest
             sdk: 3.12.0
             source: git
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: windows-latest
             sdk: stable
             source: git
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: ubuntu-latest
             sdk: 3.10.0
             source: hosted
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: ubuntu-latest
             sdk: 3.12.0
             source: hosted
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: ubuntu-latest
             sdk: stable
             source: hosted
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: windows-latest
             sdk: 3.10.0
             source: hosted
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: windows-latest
             sdk: 3.12.0
             source: hosted
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: windows-latest
             sdk: stable
             source: hosted
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: ubuntu-latest
             sdk: 3.10.0
             source: path
-            activator: pub-global
+            activator: dart-pub-global-activate
           - os: windows-latest
             sdk: 3.10.0
             source: path
-            activator: pub-global
+            activator: dart-pub-global-activate
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -104,4 +117,4 @@ jobs:
           sdk: ${{ matrix.sdk }}
       - name: Check ${{ matrix.source }} scope
         shell: bash
-        run: bash .github/scripts/check_dart_install_scope.sh ${{ matrix.activator || 'install' }} ${{ matrix.source }}
+        run: bash .github/scripts/check_dart_install_scope.sh ${{ matrix.activator }} ${{ matrix.source }}

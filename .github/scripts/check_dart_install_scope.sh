@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install this repo and require the verbose scope lines.
 #
-# Usage: check_dart_install_scope.sh install|pub-global local|git|hosted|path
+# Usage: check_dart_install_scope.sh install|dart-pub-global-activate local|git|hosted|path
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
 # and 3.11 keep that ref as several directory segments for dart install.
@@ -9,8 +9,8 @@
 # Pub global path is checked on Dart 3.10, which still snapshots that source.
 set -euo pipefail
 
-activator="${1:?usage: check_dart_install_scope.sh install|pub-global source}"
-source_kind="${2:?usage: check_dart_install_scope.sh install|pub-global source}"
+activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
+source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 # Keep the install out of the real Dart data home.
@@ -71,7 +71,7 @@ case "$activator" in
     bin_dir="$(dirname -- "$installed")"
     launcher_file="${installed##*/}"
     ;;
-  pub-global)
+  dart-pub-global-activate)
     if command -v cygpath >/dev/null 2>&1; then
       PUB_CACHE="$(cygpath -w "$pub_cache")"
       export PUB_CACHE
@@ -112,7 +112,7 @@ case "$activator" in
           "$repo_root/packages/coverde_cli" | tee "$install_log"
         ;;
       *)
-        echo "unknown pub-global source: $source_kind" >&2
+        echo "unknown dart-pub-global-activate source: $source_kind" >&2
         exit 2
         ;;
     esac
@@ -197,7 +197,7 @@ check_invocation() {
           ;;
       esac
       ;;
-    pub-global)
+    dart-pub-global-activate)
       require "executionScope: dart-pub-global-activate"
       case "$source_kind" in
         git)
