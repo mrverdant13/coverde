@@ -861,8 +861,9 @@ packages:
         'coverde_scope_dangling',
       );
       addTearDown(() => decoy.deleteSync(recursive: true));
-      Link(p.join(decoy.path, 'coverde'))
-          .createSync(p.join(decoy.path, 'missing'));
+      Link(
+        p.join(decoy.path, 'coverde'),
+      ).createSync(p.join(decoy.path, 'missing'));
       expect(
         _lines(
           resolved: install.resolved,
