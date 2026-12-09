@@ -74,14 +74,10 @@ final class GitDartInstallCliExecutionScope
   const GitDartInstallCliExecutionScope({
     required super.name,
     required super.version,
-    required this.url,
     required this.ref,
     required this.resolvedRef,
     required this.path,
   });
-
-  /// The git repository URL.
-  final String? url;
 
   /// The requested git ref.
   final String? ref;
@@ -100,7 +96,6 @@ final class GitDartInstallCliExecutionScope
     if (path != null) 'path: $path',
     if (ref != null) 'ref: $ref',
     if (resolvedRef != null) 'resolved-ref: $resolvedRef',
-    if (_loggedUrl(url) case final logged?) 'url: $logged',
   ];
 }
 

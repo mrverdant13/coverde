@@ -64,7 +64,6 @@ void main() {
           'path: .',
           'ref: main',
           'resolved-ref: $sha',
-          'url: https://github.com/org/repo.git',
         ],
       );
     });
@@ -94,7 +93,6 @@ void main() {
           'path: .',
           'ref: feature/branch',
           'resolved-ref: abc',
-          'url: https://github.com/org/repo.git',
         ],
       );
     });
@@ -116,7 +114,6 @@ void main() {
           'source: git',
           'name: coverde',
           'version: 0.5.0-dev.1',
-          'url: https://github.com/org/repo.git',
         ],
       );
     });
@@ -150,7 +147,6 @@ void main() {
           'source: git',
           'name: coverde',
           'version: 0.5.0-dev.1',
-          'url: https://github.com/org/repo.git',
         ],
       );
     });
@@ -239,28 +235,33 @@ void main() {
       );
     });
 
-    test('a logged source url drops an embedded password', () {
+    test('a git url is omitted', () {
       final resolved = _bundle(kind: 'git', id: const ['abc']);
-      expect(
-        _lines(
-          resolved: resolved,
-          files: {
-            _sibling(resolved, 'pubspec.lock'): _lock(
-              source: 'git',
-              description: {
-                'url': 'https://user:token@git.example/coverde.git',
-              },
-            ),
-          },
-        ),
-        [
-          'executionScope: dart-install',
-          'source: git',
-          'name: coverde',
-          'version: 0.5.0-dev.1',
-          'url: https://git.example/coverde.git',
-        ],
-      );
+      for (final url in [
+        'https://user:token@git.example/secret/coverde.git',
+        'https://git.example/repo.git?access_token=secret',
+        'ssh://user:secret@github.com/org/repo.git',
+        'git@github.com:org/repo.git',
+      ]) {
+        expect(
+          _lines(
+            resolved: resolved,
+            files: {
+              _sibling(resolved, 'pubspec.lock'): _lock(
+                source: 'git',
+                description: {'url': url},
+              ),
+            },
+          ),
+          [
+            'executionScope: dart-install',
+            'source: git',
+            'name: coverde',
+            'version: 0.5.0-dev.1',
+          ],
+          reason: url,
+        );
+      }
     });
 
     test('an https token is removed even without a password separator', () {
@@ -286,121 +287,33 @@ void main() {
       );
     });
 
-    test('an https query is removed', () {
-      final resolved = _bundle(kind: 'git', id: const ['abc']);
-      expect(
-        _lines(
+    test('a hosted url that is not http follows the credential rule', () {
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
+      const cases = {
+        'ssh://user:secret@github.com/org/repo.git':
+            'url: ssh://github.com/org/repo.git',
+        'ssh://git@github.com/org/repo.git':
+            'url: ssh://git@github.com/org/repo.git',
+        'git@github.com:org/repo.git': 'url: git@github.com:org/repo.git',
+        'https://user:token@[invalid/repo.git': null,
+      };
+      for (final entry in cases.entries) {
+        final lines = _lines(
           resolved: resolved,
           files: {
             _sibling(resolved, 'pubspec.lock'): _lock(
-              source: 'git',
-              description: {
-                'url': 'https://git.example/repo.git?access_token=secret',
-              },
+              source: 'hosted',
+              description: {'url': entry.key},
             ),
           },
-        ),
-        [
-          'executionScope: dart-install',
-          'source: git',
-          'name: coverde',
-          'version: 0.5.0-dev.1',
-          'url: https://git.example/repo.git',
-        ],
-      );
-    });
-
-    test('an https password and query are both removed', () {
-      final resolved = _bundle(kind: 'git', id: const ['abc']);
-      const secretUrl =
-          'https://user:secret@git.example/repo.git?access_token=secret#frag';
-      expect(
-        _lines(
-          resolved: resolved,
-          files: {
-            _sibling(resolved, 'pubspec.lock'): _lock(
-              source: 'git',
-              description: {'url': secretUrl},
-            ),
-          },
-        ),
-        [
-          'executionScope: dart-install',
-          'source: git',
-          'name: coverde',
-          'version: 0.5.0-dev.1',
-          'url: https://git.example/repo.git',
-        ],
-      );
-    });
-
-    test('a source url that cannot be parsed omits the url line', () {
-      final resolved = _bundle(kind: 'git', id: const ['abc']);
-      expect(
-        _lines(
-          resolved: resolved,
-          files: {
-            _sibling(resolved, 'pubspec.lock'): _lock(
-              source: 'git',
-              description: {'url': 'https://user:token@[invalid/repo.git'},
-            ),
-          },
-        ),
-        [
-          'executionScope: dart-install',
-          'source: git',
-          'name: coverde',
-          'version: 0.5.0-dev.1',
-        ],
-      );
-    });
-
-    test('an ssh password is removed', () {
-      final resolved = _bundle(kind: 'git', id: const ['abc']);
-      expect(
-        _lines(
-          resolved: resolved,
-          files: {
-            _sibling(resolved, 'pubspec.lock'): _lock(
-              source: 'git',
-              description: {'url': 'ssh://user:secret@github.com/org/repo.git'},
-            ),
-          },
-        ),
-        [
-          'executionScope: dart-install',
-          'source: git',
-          'name: coverde',
-          'version: 0.5.0-dev.1',
-          'url: ssh://github.com/org/repo.git',
-        ],
-      );
-    });
-
-    test('a source url without a password is logged unchanged', () {
-      final resolved = _bundle(kind: 'git', id: const ['abc']);
-      for (final url in [
-        'ssh://git@github.com/org/repo.git',
-        'git@github.com:org/repo.git',
-      ]) {
-        expect(
-          _lines(
-            resolved: resolved,
-            files: {
-              _sibling(resolved, 'pubspec.lock'): _lock(
-                source: 'git',
-                description: {'url': url},
-              ),
-            },
-          ),
-          [
-            'executionScope: dart-install',
-            'source: git',
-            'name: coverde',
-            'version: 0.5.0-dev.1',
-            'url: $url',
-          ],
         );
+        expect(lines, [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+            'version: 0.5.0-dev.1',
+            ?entry.value,
+        ], reason: entry.key);
       }
     });
 

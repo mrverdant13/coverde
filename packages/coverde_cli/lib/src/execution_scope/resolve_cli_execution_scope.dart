@@ -258,7 +258,6 @@ DartInstallCliExecutionScope _scope(
     _Marker.git => GitDartInstallCliExecutionScope(
       name: name,
       version: version,
-      url: _string(description, 'url'),
       ref: _string(description, 'ref'),
       resolvedRef: _string(description, 'resolved-ref'),
       path: _string(description, 'path'),
