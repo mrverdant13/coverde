@@ -925,49 +925,233 @@ packages:
 
     test('a bundle executable without the install launcher', () {
       final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
+      expect(
+        _lines(
+          resolved: resolved,
+          script: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev', 'sha256': 'abc'},
+            ),
+          },
+        ),
+        _hostedDescriptor,
+      );
+    });
+
+    test('a short script name is the windows bundle process', () {
+      final resolved = _bundle(kind: 'local');
       final lines = _lines(
         resolved: resolved,
-        script: resolved,
+        script: 'coverde',
+        files: _localFiles(resolved),
+      );
+      final expected = Platform.isWindows
+          ? _localDescriptor
+          : ['executionScope: unknown'];
+      expect(lines, expected);
+    });
+
+    test('the bundle executable is a dart run descriptor', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _descriptorLines(resolved: resolved, files: _localFiles(resolved)),
+        _localDescriptor,
+      );
+    });
+
+    test('a linux library script of the bundle executable is a descriptor', () {
+      final resolved = _bundle(kind: 'git', id: const ['abc']);
+      final library = p.join(
+        p.dirname(p.dirname(resolved)),
+        'lib',
+        'coverde.so',
+      );
+      expect(
+        _descriptorLines(
+          resolved: resolved,
+          script: library,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'git',
+              description: {
+                'path': 'packages/coverde_cli',
+                'ref': 'e2e/dart-run-descriptor',
+                'resolved-ref': 'abc',
+                'url': 'https://example.com/coverde.git',
+              },
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-run-descriptor',
+          'source: git',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: packages/coverde_cli',
+          'ref: e2e/dart-run-descriptor',
+          'resolved-ref: abc',
+        ],
+      );
+    });
+
+    test('a descriptor lockfile that disagrees drops the source', () {
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
+      expect(
+        _descriptorLines(
+          resolved: resolved,
+          files: {_sibling(resolved, 'pubspec.lock'): _lock(source: 'git')},
+        ),
+        [
+          'executionScope: dart-run-descriptor',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a missing descriptor lockfile keeps the directory source', () {
+      final resolved = _bundle(kind: 'local');
+      expect(_descriptorLines(resolved: resolved), [
+        'executionScope: dart-run-descriptor',
+        'source: local',
+        'name: coverde',
+      ]);
+    });
+
+    test('an unparsable descriptor version omits the version line', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _descriptorLines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'path',
+              version: 'nope',
+              description: {'path': '/pkg'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-run-descriptor',
+          'source: local',
+          'name: coverde',
+          'path: /pkg',
+        ],
+      );
+    });
+
+    test('an empty descriptor detail is omitted', () {
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
+      expect(
+        _descriptorLines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': ''},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-run-descriptor',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a relative flag that is not a bool is omitted from a descriptor', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _descriptorLines(
+          resolved: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'path',
+              description: {'relative': 'no'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-run-descriptor',
+          'source: local',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a windows bat that names this exe stays a dart install', () {
+      final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
+      final lines = _descriptorLines(
+        resolved: resolved,
         files: {
           _sibling(resolved, 'pubspec.lock'): _lock(
             source: 'hosted',
             description: {'url': 'https://pub.dev'},
           ),
+          _windowsBat(resolved): _batScript(resolved),
         },
       );
-      final expected = Platform.isWindows
-          ? [
-              'executionScope: dart-install',
-              'source: hosted',
-              'name: coverde',
-              'version: 0.5.0-dev.1',
-              'url: https://pub.dev',
-            ]
-          : ['executionScope: unknown'];
-      expect(lines, expected);
+      expect(lines, Platform.isWindows ? _hostedInstall : _hostedDescriptor);
     });
 
-    test('a short script name is the windows executable', () {
+    test('a windows bat matches a slash and a trailing separator', () {
+      final resolved = _bundle(kind: 'local');
+      final quoted = '${resolved.replaceAll('/', r'\')}/';
+      final lines = _descriptorLines(
+        resolved: resolved,
+        files: {
+          ..._localFiles(resolved),
+          _windowsBat(resolved): _batScript(quoted),
+        },
+      );
+      expect(lines, Platform.isWindows ? _localScope : _localDescriptor);
+    });
+
+    test('a windows bat for another exe is a dart run descriptor', () {
+      final resolved = _bundle(kind: 'local');
+      expect(
+        _descriptorLines(
+          resolved: resolved,
+          files: {
+            ..._localFiles(resolved),
+            _windowsBat(resolved): _batScript(p.join('other', 'coverde.exe')),
+          },
+        ),
+        _localDescriptor,
+      );
+    });
+
+    test('a windows bat without a target is a dart run descriptor', () {
+      final resolved = _bundle(kind: 'local');
+      for (final script in ['', 'REM only', '""']) {
+        expect(
+          _descriptorLines(
+            resolved: resolved,
+            files: {..._localFiles(resolved), _windowsBat(resolved): script},
+          ),
+          _localDescriptor,
+          reason: script,
+        );
+      }
+    });
+
+    test('a short windows script with a matching bat is a dart install', () {
       final resolved = _bundle(kind: 'local');
       final lines = _lines(
         resolved: resolved,
         script: 'coverde',
         files: {
-          _sibling(resolved, 'pubspec.lock'): _lock(
-            source: 'path',
-            description: {'path': '/pkg', 'relative': false},
-          ),
+          ..._localFiles(resolved),
+          _windowsBat(resolved): _batScript('$resolved/'),
         },
       );
       final expected = Platform.isWindows
-          ? [
-              'executionScope: dart-install',
-              'source: local',
-              'name: coverde',
-              'version: 0.5.0-dev.1',
-              'path: /pkg',
-              'relative: false',
-            ]
+          ? _localScope
           : ['executionScope: unknown'];
       expect(lines, expected);
     });
@@ -1442,6 +1626,60 @@ final _localScope = [
   'path: /pkg',
   'relative: false',
 ];
+
+const _hostedInstall = [
+  'executionScope: dart-install',
+  'source: hosted',
+  'name: coverde',
+  'version: 0.5.0-dev.1',
+  'url: https://pub.dev',
+];
+
+const _hostedDescriptor = [
+  'executionScope: dart-run-descriptor',
+  'source: hosted',
+  'name: coverde',
+  'version: 0.5.0-dev.1',
+  'url: https://pub.dev',
+];
+
+const _localDescriptor = [
+  'executionScope: dart-run-descriptor',
+  'source: local',
+  'name: coverde',
+  'version: 0.5.0-dev.1',
+  'path: /pkg',
+  'relative: false',
+];
+
+List<String> _descriptorLines({
+  required String resolved,
+  String? executable,
+  String? script,
+  Map<String, String> files = const {},
+}) {
+  return _lines(
+    resolved: resolved,
+    executable: executable ?? resolved,
+    script: script ?? resolved,
+    files: files,
+  );
+}
+
+String _windowsBat(String resolved) {
+  final segments = p.split(resolved);
+  final root = p.joinAll(segments.sublist(0, segments.indexOf('app-bundles')));
+  final name = p.basename(resolved);
+  final lower = name.toLowerCase();
+  final plain = lower.endsWith('.exe')
+      ? name.substring(0, name.length - 4)
+      : name;
+  return p.join(root, 'bin', '$plain.bat');
+}
+
+String _batScript(String target) {
+  return '@ECHO OFF\nREM target_file_path_marker\n"$target" %*\n';
+}
 
 Map<String, String> _localFiles(String resolved) {
   return {

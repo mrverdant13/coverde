@@ -135,6 +135,134 @@ final class _MismatchedDartInstallCliExecutionScope
   });
 }
 
+/// Started from a `dart run <package>@` bundle.
+///
+/// The process image is `install/app-bundles/<package>/…/bundle/bin/<name>`.
+/// The subclasses are the directory sources. A lockfile that does not agree
+/// with that directory has no source subclass.
+sealed class DartRunDescriptorCliExecutionScope extends CliExecutionScope {
+  /// Creates a dart run descriptor scope.
+  const DartRunDescriptorCliExecutionScope({
+    required this.name,
+    required this.version,
+  });
+
+  /// A descriptor run whose lockfile source does not match its directory.
+  const factory DartRunDescriptorCliExecutionScope.mismatched({
+    required String? name,
+    required Version? version,
+  }) = _MismatchedDartRunDescriptorCliExecutionScope;
+
+  /// The package name.
+  final String? name;
+
+  /// The package version, when it parses.
+  final Version? version;
+
+  String? get _source => null;
+
+  List<String> get _details => const [];
+
+  @override
+  List<String> get logLines => [
+    'executionScope: dart-run-descriptor',
+    if (_source case final source?) 'source: $source',
+    if (name != null) 'name: $name',
+    if (version != null) 'version: $version',
+    ..._details,
+  ];
+}
+
+/// A descriptor run of a package downloaded from a pub host.
+final class HostedDartRunDescriptorCliExecutionScope
+    extends DartRunDescriptorCliExecutionScope {
+  /// Creates a hosted descriptor scope.
+  const HostedDartRunDescriptorCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.url,
+  });
+
+  /// The pub host, such as `https://pub.dev`.
+  final String? url;
+
+  @override
+  String? get _source => 'hosted';
+
+  @override
+  List<String> get _details => [
+    if (_loggedUrl(url) case final logged?) 'url: $logged',
+  ];
+}
+
+/// A descriptor run of a package resolved from a git repository.
+final class GitDartRunDescriptorCliExecutionScope
+    extends DartRunDescriptorCliExecutionScope {
+  /// Creates a git descriptor scope.
+  const GitDartRunDescriptorCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.ref,
+    required this.resolvedRef,
+    required this.path,
+  });
+
+  /// The requested git ref.
+  final String? ref;
+
+  /// The commit the lockfile resolved.
+  final String? resolvedRef;
+
+  /// The package path inside the repository, including `.`.
+  final String? path;
+
+  @override
+  String? get _source => 'git';
+
+  @override
+  List<String> get _details => [
+    if (path != null) 'path: $path',
+    if (ref != null) 'ref: $ref',
+    if (resolvedRef != null) 'resolved-ref: $resolvedRef',
+  ];
+}
+
+/// A descriptor run of a package loaded from a directory on disk.
+final class LocalDartRunDescriptorCliExecutionScope
+    extends DartRunDescriptorCliExecutionScope {
+  /// Creates a local descriptor scope.
+  const LocalDartRunDescriptorCliExecutionScope({
+    required super.name,
+    required super.version,
+    required this.path,
+    required this.relative,
+  });
+
+  /// The directory the lockfile records.
+  final String? path;
+
+  /// Whether the lockfile recorded a relative path.
+  final bool? relative;
+
+  @override
+  String? get _source => 'local';
+
+  @override
+  List<String> get _details => [
+    if (path != null) 'path: $path',
+    if (relative != null) 'relative: $relative',
+  ];
+}
+
+/// A descriptor run whose lockfile source does not match its directory.
+final class _MismatchedDartRunDescriptorCliExecutionScope
+    extends DartRunDescriptorCliExecutionScope {
+  const _MismatchedDartRunDescriptorCliExecutionScope({
+    required super.name,
+    required super.version,
+  });
+}
+
 /// Started from a `dart pub global activate` snapshot.
 ///
 /// Hosted and git read the lockfile in `global_packages`. A path snapshot

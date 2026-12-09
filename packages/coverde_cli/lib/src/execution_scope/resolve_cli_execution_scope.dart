@@ -28,11 +28,12 @@ final class IoExecutionScopeFiles implements ExecutionScopeFiles {
 
 /// The execution scope of [snapshot].
 ///
-/// Recognizes a `dart install` executable and a `dart pub global activate`
-/// snapshot. [files] reads the lockfile and pubspec for that layout.
-/// [pathVariable] and [currentDirectory] resolve a bare or relative install
-/// launcher. [executeCommands] are the programs that perform the execute
-/// check. Every other process is unknown.
+/// Recognizes a `dart install` launcher, a `dart run <package>@` bundle, and
+/// a `dart pub global activate` snapshot. [files] reads the lockfile, the
+/// pubspec, and a Windows install launcher. [pathVariable] and
+/// [currentDirectory] resolve a bare or relative install launcher.
+/// [executeCommands] are the programs that perform the execute check. Every
+/// other process is unknown.
 CliExecutionScope resolveCliExecutionScope(
   PlatformSnapshot snapshot, {
   ExecutionScopeFiles files = const IoExecutionScopeFiles(),
@@ -40,20 +41,32 @@ CliExecutionScope resolveCliExecutionScope(
   String? currentDirectory,
   List<String>? executeCommands,
 }) {
-  final bundle = _recognized(
+  final launch = _recognized(
     snapshot,
+    files: files,
     pathVariable: pathVariable ?? Platform.environment['PATH'] ?? '',
     currentDirectory: currentDirectory,
     executeCommands: executeCommands,
   );
-  if (bundle != null) return _fromBundle(bundle, files);
+  if (launch != null) return _fromBundle(launch.bundle, files, run: launch.run);
   final global = _pubGlobal(snapshot);
   if (global == null) return const UnknownCliExecutionScope();
   return _fromPubGlobal(global, files);
 }
 
-_Bundle? _recognized(
+/// A bundle process, and whether it was launched as `dart run <package>@`.
+final class _Launch {
+  const _Launch(this.bundle, {required this.run});
+
+  final _Bundle bundle;
+
+  /// The process is the bundle executable, with no install launcher.
+  final bool run;
+}
+
+_Launch? _recognized(
   PlatformSnapshot snapshot, {
+  required ExecutionScopeFiles files,
   required String pathVariable,
   required String? currentDirectory,
   required List<String>? executeCommands,
@@ -67,23 +80,90 @@ _Bundle? _recognized(
   final launched = _isInstallLauncher(executable);
   final path = launched ? executable : script;
   final name = _plainExecutable(p.basename(path));
-  final launcher = launched || _isInstallLauncher(script) || Platform.isWindows;
-  if (name == bundle.executable && launcher) return bundle;
-  if (_plainExecutable(p.basename(executable)) != bundle.executable) {
+  final launcher = launched || _isInstallLauncher(script);
+  if (launcher) {
+    if (name == bundle.executable) return _Launch(bundle, run: false);
     return null;
   }
-  final resolved = _resolveInvocation(
-    executable,
-    currentDirectory,
-    pathVariable,
-    executeCommands,
+  if (_plainExecutable(p.basename(executable)) == bundle.executable) {
+    final resolved = _resolveInvocation(
+      executable,
+      currentDirectory,
+      pathVariable,
+      executeCommands,
+    );
+    if (resolved != null &&
+        _isInstallLauncher(resolved) &&
+        _sameTarget(resolved, snapshot.resolvedExecutable)) {
+      return _Launch(bundle, run: false);
+    }
+  }
+  // Windows `dart install` starts the bundle exe from install/bin/<name>.bat.
+  // The bat is not the Dart process. A matching bat keeps dart-install.
+  final bundleProcess =
+      _runsBundle(executable, script, bundle) ||
+      (Platform.isWindows && name == bundle.executable);
+  if (!bundleProcess) return null;
+  final installed = _batNamesExecutable(
+    bundle,
+    files,
+    snapshot.resolvedExecutable,
   );
-  if (resolved == null ||
-      !_isInstallLauncher(resolved) ||
-      !_sameTarget(resolved, snapshot.resolvedExecutable)) {
-    return null;
+  return _Launch(bundle, run: !Platform.isWindows || !installed);
+}
+
+/// [executable] or [script] is this bundle's `bundle/bin` file.
+bool _runsBundle(String executable, String script, _Bundle bundle) {
+  final fromExecutable = _bundle(executable);
+  if (fromExecutable != null) return _sameBundle(fromExecutable, bundle);
+  final fromScript = _bundle(script);
+  return fromScript != null && _sameBundle(fromScript, bundle);
+}
+
+bool _sameBundle(_Bundle left, _Bundle right) {
+  return left.package == right.package &&
+      left.executable == right.executable &&
+      left.marker == right.marker &&
+      left.id == right.id;
+}
+
+/// The Windows launcher quotes the bundle exe. Any other bat does not count.
+bool _batNamesExecutable(
+  _Bundle bundle,
+  ExecutionScopeFiles files,
+  String resolvedExecutable,
+) {
+  final bat = p.join(
+    bundle.installDirectory,
+    'bin',
+    '${bundle.executable}.bat',
+  );
+  final target = _quotedTarget(files.read(bat));
+  if (target == null) return false;
+  return _sameFile(target, resolvedExecutable);
+}
+
+String? _quotedTarget(String? text) {
+  if (text == null || text.isEmpty) return null;
+  final target = RegExp('"([^"]*)"').firstMatch(text)?.group(1);
+  if (target == null || target.isEmpty) return null;
+  return target;
+}
+
+bool _sameFile(String left, String right) {
+  if (_lexicalPath(left) == _lexicalPath(right)) return true;
+  final canonicalLeft = _canonical(left);
+  final canonicalRight = _canonical(right);
+  return canonicalLeft != null && canonicalLeft == canonicalRight;
+}
+
+String _lexicalPath(String path) {
+  var value = path.replaceAll(r'\', '/');
+  if (value.length > 1 && value.endsWith('/')) {
+    value = value.substring(0, value.length - 1);
   }
-  return bundle;
+  if (Platform.isWindows) value = value.toLowerCase();
+  return p.normalize(value);
 }
 
 /// A bare name is the first command a shell would run from [pathVariable].
@@ -225,13 +305,21 @@ final class _Bundle {
     required this.package,
     required this.executable,
     required this.lockDirectory,
+    required this.installDirectory,
     required this.marker,
+    required this.id,
   });
 
   final String package;
   final String executable;
   final String lockDirectory;
+
+  /// The `install` directory that contains `bin` and `app-bundles`.
+  final String installDirectory;
   final _Marker marker;
+
+  /// The hosted version or git ref. Empty for a local bundle.
+  final String id;
 }
 
 _Bundle? _bundle(String filePath) {
@@ -275,14 +363,17 @@ _Bundle? _bundleAt(List<String> segments, int index, String executable) {
     package: segments[index + 1],
     executable: executable,
     lockDirectory: p.joinAll(segments.sublist(0, bundleIndex)),
+    installDirectory: p.joinAll(segments.sublist(0, index)),
     marker: marker,
+    id: p.joinAll(segments.sublist(index + 3, bundleIndex)),
   );
 }
 
-DartInstallCliExecutionScope _fromBundle(
+CliExecutionScope _fromBundle(
   _Bundle bundle,
-  ExecutionScopeFiles files,
-) {
+  ExecutionScopeFiles files, {
+  required bool run,
+}) {
   final entry = _directMain(
     _yamlMap(files.read(p.join(bundle.lockDirectory, 'pubspec.lock'))),
     bundle.package,
@@ -291,6 +382,7 @@ DartInstallCliExecutionScope _fromBundle(
   if (entry == null) {
     return _scope(
       bundle.marker,
+      run: run,
       name: name,
       version: _pubspecVersion(bundle.lockDirectory, files, bundle.package),
       description: null,
@@ -298,6 +390,12 @@ DartInstallCliExecutionScope _fromBundle(
   }
   final version = _parseVersion(entry['version']);
   if (!_sourceAgrees(bundle.marker, entry['source'])) {
+    if (run) {
+      return DartRunDescriptorCliExecutionScope.mismatched(
+        name: name,
+        version: version,
+      );
+    }
     return DartInstallCliExecutionScope.mismatched(
       name: name,
       version: version,
@@ -305,36 +403,65 @@ DartInstallCliExecutionScope _fromBundle(
   }
   return _scope(
     bundle.marker,
+    run: run,
     name: name,
     version: version,
     description: _yamlMapValue(entry['description']),
   );
 }
 
-DartInstallCliExecutionScope _scope(
+CliExecutionScope _scope(
   _Marker marker, {
+  required bool run,
   required String? name,
   required Version? version,
   required YamlMap? description,
 }) {
+  final url = _string(description, 'url');
+  final ref = _string(description, 'ref');
+  final resolvedRef = _string(description, 'resolved-ref');
+  final path = _string(description, 'path');
+  final relative = _bool(description, 'relative');
+  if (run) {
+    return switch (marker) {
+      _Marker.hosted => HostedDartRunDescriptorCliExecutionScope(
+        name: name,
+        version: version,
+        url: url,
+      ),
+      _Marker.git => GitDartRunDescriptorCliExecutionScope(
+        name: name,
+        version: version,
+        ref: ref,
+        resolvedRef: resolvedRef,
+        path: path,
+      ),
+      _Marker.local => LocalDartRunDescriptorCliExecutionScope(
+        name: name,
+        version: version,
+        path: path,
+        relative: relative,
+      ),
+    };
+  }
   return switch (marker) {
     _Marker.hosted => HostedDartInstallCliExecutionScope(
       name: name,
       version: version,
-      url: _string(description, 'url'),
+      url: url,
     ),
     _Marker.git => GitDartInstallCliExecutionScope(
       name: name,
       version: version,
-      ref: _string(description, 'ref'),
-      resolvedRef: _string(description, 'resolved-ref'),
-      path: _string(description, 'path'),
+      ref: ref,
+      resolvedRef: resolvedRef,
+      path: path,
     ),
     _Marker.local => LocalDartInstallCliExecutionScope(
       name: name,
       version: version,
-      path: _string(description, 'path'),
-      relative: _bool(description, 'relative'),
+      path: path,
+      relative: relative,
     ),
   };
 }
