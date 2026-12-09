@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install this repo and require the verbose scope lines.
 #
-# Usage: check_dart_install_scope.sh install|dart-pub-global-activate local|git|hosted|path
+# Usage: check_dart_install_scope.sh install|dart-pub-global-activate|dart-run-descriptor local|git|hosted|path
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
 # and 3.11 keep that ref as several directory segments for dart install.
@@ -9,8 +9,8 @@
 # Pub global path is checked on Dart 3.10, which still snapshots that source.
 set -euo pipefail
 
-activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
-source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
+activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|dart-run-descriptor source}"
+source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|dart-run-descriptor source}"
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 # Keep the install out of the real Dart data home.
@@ -123,6 +123,42 @@ case "$activator" in
       exit 1
     fi
     ;;
+  dart-run-descriptor)
+    # There is no install/bin launcher. The scope is the bundle process.
+    case "$source_kind" in
+      local)
+        package_path="$repo_root/packages/coverde_cli"
+        if command -v cygpath >/dev/null 2>&1; then
+          package_path="$(cygpath -m "$package_path")"
+        fi
+        run_args=(dart run "coverde@{path: '$package_path'}")
+        ;;
+      git)
+        prepare_git_repo e2e/dart-run-descriptor
+        # Windows rejects the long fixture paths unless git is allowed to
+        # use paths past MAX_PATH.
+        if command -v cygpath >/dev/null 2>&1; then
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=core.longpaths
+          export GIT_CONFIG_VALUE_0=true
+          git_url="file:///$(cygpath -m "$bare")"
+        else
+          git_url="file://${bare}"
+        fi
+        run_args=(
+          dart run
+          "coverde@{git: {url: '$git_url', path: packages/coverde_cli, ref: e2e/dart-run-descriptor}}"
+        )
+        ;;
+      hosted)
+        run_args=(dart run coverde@)
+        ;;
+      *)
+        echo "unknown dart-run-descriptor source: $source_kind" >&2
+        exit 2
+        ;;
+    esac
+    ;;
   *)
     echo "unknown activator: $activator" >&2
     exit 2
@@ -225,6 +261,37 @@ check_invocation() {
           ;;
       esac
       ;;
+    dart-run-descriptor)
+      require "executionScope: dart-run-descriptor"
+      case "$source_kind" in
+        local)
+          require "version: $version"
+          require "source: local"
+          require "relative: false"
+          ;;
+        git)
+          require "version: $version"
+          require "source: git"
+          require "path: packages/coverde_cli"
+          require "ref: e2e/dart-run-descriptor"
+          require "resolved-ref: $(git -C "$repo_root" rev-parse HEAD)"
+          if printf '%s\n' "$output" | grep -E -q '^url:'; then
+            echo "git log included a url line" >&2
+            exit 1
+          fi
+          ;;
+        hosted)
+          require "source: hosted"
+          require "url: https://pub.dev"
+          hosted_version="$(_hosted_version)" || exit 1
+          require "version: $hosted_version"
+          ;;
+        *)
+          echo "unknown dart-run-descriptor source: $source_kind" >&2
+          exit 2
+          ;;
+      esac
+      ;;
   esac
 }
 
@@ -271,6 +338,10 @@ _hosted_lock_version() {
   printf '%s\n' "$version"
 }
 
-check_invocation "$installed"
-PATH="$bin_dir:$PATH" check_invocation "$launcher_file"
-(cd "$bin_dir" && check_invocation "./$launcher_file")
+if [[ "$activator" == dart-run-descriptor ]]; then
+  check_invocation "${run_args[@]}"
+else
+  check_invocation "$installed"
+  PATH="$bin_dir:$PATH" check_invocation "$launcher_file"
+  (cd "$bin_dir" && check_invocation "./$launcher_file")
+fi

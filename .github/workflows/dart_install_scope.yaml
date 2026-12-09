@@ -13,6 +13,7 @@ jobs:
       ${{ case(
         matrix.activator == 'install', 'dart install',
         matrix.activator == 'dart-pub-global-activate', 'dart pub global activate',
+        matrix.activator == 'dart-run-descriptor', 'dart run descriptor',
         'unknown activator'
       ) }} ${{ matrix.source }} (${{ matrix.sdk }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -108,6 +109,54 @@ jobs:
             sdk: 3.10.0
             source: path
             activator: dart-pub-global-activate
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: local
+            activator: dart-run-descriptor
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: git
+            activator: dart-run-descriptor
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: hosted
+            activator: dart-run-descriptor
+          - os: ubuntu-latest
+            sdk: stable
+            source: local
+            activator: dart-run-descriptor
+          - os: ubuntu-latest
+            sdk: stable
+            source: git
+            activator: dart-run-descriptor
+          - os: ubuntu-latest
+            sdk: stable
+            source: hosted
+            activator: dart-run-descriptor
+          - os: windows-latest
+            sdk: 3.12.0
+            source: local
+            activator: dart-run-descriptor
+          - os: windows-latest
+            sdk: 3.12.0
+            source: git
+            activator: dart-run-descriptor
+          - os: windows-latest
+            sdk: 3.12.0
+            source: hosted
+            activator: dart-run-descriptor
+          - os: windows-latest
+            sdk: stable
+            source: local
+            activator: dart-run-descriptor
+          - os: windows-latest
+            sdk: stable
+            source: git
+            activator: dart-run-descriptor
+          - os: windows-latest
+            sdk: stable
+            source: hosted
+            activator: dart-run-descriptor
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
