@@ -83,6 +83,13 @@ case "$activator" in
     case "$source_kind" in
       git)
         prepare_git_repo e2e/pub-global
+        # Pub checks the commit out. Windows rejects the long fixture paths
+        # unless git is allowed to use paths past MAX_PATH.
+        if command -v cygpath >/dev/null 2>&1; then
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=core.longpaths
+          export GIT_CONFIG_VALUE_0=true
+        fi
         dart pub global activate --source git "$bare" \
           --git-path packages/coverde_cli \
           --git-ref e2e/pub-global | tee "$install_log"
