@@ -1,3 +1,10 @@
+## 0.5.0-dev.2
+
+ - **FEAT**: log an unknown CLI execution scope ([#437](https://github.com/mrverdant13/coverde/issues/437)). ([f72f8f2c](https://github.com/mrverdant13/coverde/commit/f72f8f2c4f2cf164097d82921afa3235f2e1922d))
+ - **FEAT**: log a dart install execution scope ([#438](https://github.com/mrverdant13/coverde/issues/438)). ([bdd6f255](https://github.com/mrverdant13/coverde/commit/bdd6f255843874a61ccc49ca62877c888f7b3436))
+ - **FEAT**: log a dart pub global activate execution scope ([#439](https://github.com/mrverdant13/coverde/issues/439)). ([ef6fc200](https://github.com/mrverdant13/coverde/commit/ef6fc20098ba4e720fb3265058cd1db9b07fb0bc))
+ - **FEAT**: resolve execution scope from the install registries ([#441](https://github.com/mrverdant13/coverde/issues/441)). ([fec7debd](https://github.com/mrverdant13/coverde/commit/fec7debdc92e9913f4bf1a01c92edbbf12361c21))
+
 ## 0.5.0-dev.1
 
 - **BREAKING FEAT**: require Dart 3.10 ([#385](https://github.com/mrverdant13/coverde/issues/385)). ([ec269d88](https://github.com/mrverdant13/coverde/commit/ec269d88a25661bb0e2ab56859eced765674afa9))
