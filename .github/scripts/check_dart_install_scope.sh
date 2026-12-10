@@ -5,7 +5,9 @@
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
 # and 3.11 keep that ref as several directory segments for dart install.
-# Hosted installs the coverde package published on pub.dev.
+# Hosted installs coverde from pub.dev. A branch ref installs the latest
+# stable package. A coverde-v<version> tag installs that exact version,
+# including a dev pre-release.
 # Pub global path is checked on Dart 3.10, which still snapshots that source.
 #
 # Optional environment:
@@ -28,6 +30,23 @@ if [[ -n "$copy_dest" && ! "$copy_dest" =~ ^[A-Za-z0-9._-]+$ ]]; then
   exit 2
 fi
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
+
+# Empty means the latest stable package. Set only for a hosted install.
+# Kept separate from the version read back out of the command log.
+hosted_package_version=""
+if [[ "$activator" == both || "$source_kind" == hosted ]]; then
+  if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+    release_tag="${GITHUB_REF_NAME:-}"
+    if [[ ! "$release_tag" =~ ^coverde-v(.+)$ ]]; then
+      echo "hosted install requires a coverde-v<version> tag, got: ${release_tag:-<empty>}" >&2
+      exit 2
+    fi
+    hosted_package_version="${BASH_REMATCH[1]}"
+    echo "hosted package version: $hosted_package_version"
+  else
+    echo "hosted package version: latest stable"
+  fi
+fi
 work="$(mktemp -d)"
 # A lock `dart installed` would reject. The version cannot collide with a
 # real coverde release, so a log of it means the default root won.
@@ -143,7 +162,11 @@ case "$activator" in
           --git-ref e2e/dart-install | tee "$install_log"
         ;;
       hosted)
-        dart install coverde | tee "$install_log"
+        if [[ -n "$hosted_package_version" ]]; then
+          dart install "coverde@${hosted_package_version}" | tee "$install_log"
+        else
+          dart install coverde | tee "$install_log"
+        fi
         ;;
       *)
         echo "unknown source: $source_kind" >&2
@@ -187,7 +210,11 @@ case "$activator" in
           --git-ref e2e/pub-global | tee "$install_log"
         ;;
       hosted)
-        dart pub global activate coverde | tee "$install_log"
+        if [[ -n "$hosted_package_version" ]]; then
+          dart pub global activate coverde "$hosted_package_version" | tee "$install_log"
+        else
+          dart pub global activate coverde | tee "$install_log"
+        fi
         ;;
       path)
         # This SDK still snapshots a path activation. The dev dependencies
@@ -233,7 +260,11 @@ case "$activator" in
       export PUB_CACHE="$pub_cache"
       launcher_file="coverde"
     fi
-    dart pub global activate coverde | tee "$install_log"
+    if [[ -n "$hosted_package_version" ]]; then
+      dart pub global activate coverde "$hosted_package_version" | tee "$install_log"
+    else
+      dart pub global activate coverde | tee "$install_log"
+    fi
     pub_launcher="$pub_cache/bin/$launcher_file"
     if [[ ! -e "$pub_launcher" ]]; then
       echo "pub global did not install $pub_launcher" >&2
