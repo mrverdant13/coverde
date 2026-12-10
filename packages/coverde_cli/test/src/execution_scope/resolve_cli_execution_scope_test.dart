@@ -406,9 +406,8 @@ packages:
       );
     });
 
-    test('a missing direct main entry uses the sibling pubspec', () {
+    test('a missing direct main entry is unknown', () {
       final resolved = _bundle(kind: 'git', id: const ['abc']);
-      final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
       expect(
         _lines(
           resolved: resolved,
@@ -420,22 +419,14 @@ packages:
     source: git
     version: "9.9.9"
 ''',
-            p.join(root, 'pubspec.yaml'):
-                'name: coverde\nversion: 0.5.0-dev.1\n',
           },
         ),
-        [
-          'executionScope: dart-install',
-          'source: git',
-          'name: coverde',
-          'version: 0.5.0-dev.1',
-        ],
+        ['executionScope: unknown'],
       );
     });
 
-    test('a sibling pubspec for another package omits the version', () {
-      final resolved = _bundle(kind: 'git', id: const ['abc']);
-      final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
+    test('two direct main entries are unknown', () {
+      final resolved = _bundle(kind: 'hosted', id: const ['1.0.0']);
       expect(
         _lines(
           resolved: resolved,
@@ -443,43 +434,38 @@ packages:
             _sibling(resolved, 'pubspec.lock'): '''
 packages:
   coverde:
-    dependency: transitive
-    source: git
-    version: "9.9.9"
+    dependency: "direct main"
+    source: hosted
+    version: "1.0.0"
+  other:
+    dependency: "direct main"
+    source: hosted
+    version: "2.0.0"
 ''',
-            p.join(root, 'pubspec.yaml'): 'name: other\nversion: 1.2.3\n',
           },
         ),
-        ['executionScope: dart-install', 'source: git', 'name: coverde'],
+        ['executionScope: unknown'],
       );
     });
 
-    test('a missing lockfile keeps the directory source', () {
-      final resolved = _bundle(kind: 'local');
-      expect(_lines(resolved: resolved), [
-        'executionScope: dart-install',
-        'source: local',
-        'name: coverde',
+    test('a missing lockfile is unknown', () {
+      expect(_lines(resolved: _bundle(kind: 'local')), [
+        'executionScope: unknown',
       ]);
     });
 
-    test('an unreadable lockfile falls back to the pubspec', () {
+    test('an unreadable lockfile is unknown', () {
       final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
-      final root = p.dirname(_sibling(resolved, 'pubspec.lock'));
       expect(
         _lines(
           resolved: resolved,
-          files: {
-            _sibling(resolved, 'pubspec.lock'): 'packages: [',
-            p.join(root, 'pubspec.yaml'): 'version: nope\n',
-          },
+          files: {_sibling(resolved, 'pubspec.lock'): 'packages: ['},
         ),
-        ['executionScope: dart-install', 'source: hosted', 'name: coverde'],
+        ['executionScope: unknown'],
       );
     });
 
-    test('a lockfile that is not a package map keeps the directory '
-        'source', () {
+    test('a lockfile that is not a package map is unknown', () {
       final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       const locks = [
         'hello\n',
@@ -492,7 +478,7 @@ packages:
             resolved: resolved,
             files: {_sibling(resolved, 'pubspec.lock'): lock},
           ),
-          ['executionScope: dart-install', 'source: hosted', 'name: coverde'],
+          ['executionScope: unknown'],
         );
       }
     });
@@ -575,401 +561,51 @@ packages:
       );
     });
 
-    test('a path command that targets the bundle is a dart install', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('an empty path entry is the current directory', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: _pathListSeparator,
-          currentDirectory: install.binDirectory,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a dot path entry is the current directory', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '.',
-          currentDirectory: install.binDirectory,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('the process directory is used when none is given', () {
-      final install = _linkedInstall();
-      final previous = Directory.current;
-      Directory.current = install.binDirectory;
-      addTearDown(() => Directory.current = previous);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '.',
-          currentDirectory: null,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a missing working directory skips a relative path entry', () {
-      final install = _linkedInstall();
-      final lines = IOOverrides.runZoned(
-        () => _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '.$_pathListSeparator${install.binDirectory}',
-          currentDirectory: null,
-          files: _localFiles(install.resolved),
-        ),
-        getCurrentDirectory: () => throw const FileSystemException('gone'),
-      );
-      expect(lines, _localScope);
-    });
-
-    test('a missing working directory does not abort an install launcher', () {
-      final resolved = _bundle(kind: 'local');
-      final lines = IOOverrides.runZoned(
-        () => _lines(
-          resolved: resolved,
-          currentDirectory: null,
-          files: _localFiles(resolved),
-        ),
-        getCurrentDirectory: () => throw const FileSystemException('gone'),
-      );
-      expect(lines, _localScope);
-    });
-
-    test('a parent segment follows the filesystem', () {
-      // Windows may collapse ".." before opening a directory link.
-      if (Platform.isWindows) return;
-      final install = _linkedInstall();
-      final wrong = Directory.systemTemp.createTempSync('coverde_scope_wrong');
-      addTearDown(() => wrong.deleteSync(recursive: true));
-      final inner = Directory(p.join(install.binDirectory, 'inner'))
-        ..createSync();
-      Link(p.join(wrong.path, 'link')).createSync(inner.path);
-      final decoy = File(p.join(wrong.path, 'coverde'))
-        ..writeAsStringSync('nope');
-      _allowExecute(decoy.path);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: p.join(wrong.path, 'link', '..'),
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('an empty path entry that is not the launcher is skipped', () {
-      final install = _linkedInstall();
-      final current = Directory.systemTemp.createTempSync('coverde_scope_cwd');
-      addTearDown(() => current.deleteSync(recursive: true));
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '$_pathListSeparator${install.binDirectory}',
-          currentDirectory: current.path,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a relative command that targets the bundle is a dart install', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          executable: './coverde',
-          script: install.library,
-          currentDirectory: install.binDirectory,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('the first executable path entry decides the launcher', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_decoy');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      final command = File(p.join(decoy.path, 'coverde'))
-        ..writeAsStringSync('nope');
-      _allowExecute(command.path);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('an execute bit for another user does not hide the launcher', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_other');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      final command = File(p.join(decoy.path, 'coverde'))
-        ..writeAsStringSync('nope');
-      if (!Platform.isWindows) {
-        final result = Process.runSync('chmod', ['001', command.path]);
-        if (result.exitCode != 0) fail('${result.stderr}');
-      }
-      final lines = _lines(
-        resolved: install.resolved,
-        script: install.library,
-        pathVariable: '${decoy.path}$_pathListSeparator${install.binDirectory}',
-        files: _localFiles(install.resolved),
-      );
-      final hidesLauncher =
-          Platform.isWindows ||
-          Process.runSync('/bin/test', ['-x', command.path]).exitCode == 0;
-      final expected = hidesLauncher
-          ? ['executionScope: unknown']
-          : _localScope;
-      expect(lines, expected);
-    });
-
-    test('an install launcher does not need the execute check', () {
-      final resolved = _bundle(kind: 'local');
-      expect(
-        _lines(
-          resolved: resolved,
-          files: _localFiles(resolved),
-          executeCommands: const ['/no/such/coverde-test'],
-        ),
-        _localScope,
-      );
-    });
-
-    test('a missing execute check does not abort resolution', () {
-      final install = _linkedInstall();
-      final lines = _lines(
-        resolved: install.resolved,
-        script: install.library,
-        pathVariable: install.binDirectory,
-        files: _localFiles(install.resolved),
-        executeCommands: const ['/no/such/coverde-test'],
-      );
-      final expected = Platform.isWindows
-          ? _localScope
-          : ['executionScope: unknown'];
-      expect(lines, expected);
-    });
-
-    test('the next execute check is used when the first is missing', () {
-      final install = _linkedInstall();
-      final checker = Platform.isWindows
-          ? r'C:\Windows\System32\hostname.exe'
-          : '/bin/test';
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: install.binDirectory,
-          files: _localFiles(install.resolved),
-          executeCommands: ['/no/such/coverde-test', checker],
-        ),
-        _localScope,
-      );
-    });
-
-    test('a file the shell cannot run is skipped', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_mode');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      File(p.join(decoy.path, 'coverde')).writeAsStringSync('nope');
-      final lines = _lines(
-        resolved: install.resolved,
-        script: install.library,
-        pathVariable: '${decoy.path}$_pathListSeparator${install.binDirectory}',
-        files: _localFiles(install.resolved),
-      );
-      final expected = Platform.isWindows
-          ? ['executionScope: unknown']
-          : _localScope;
-      expect(lines, expected);
-    });
-
-    test('a directory on the path is skipped', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_dir');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      Directory(p.join(decoy.path, 'coverde')).createSync();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a launcher that points elsewhere is unknown', () {
-      final other = File(
-        p.join(
-          Directory.systemTemp.createTempSync('coverde_scope_other').path,
-          'other',
-        ),
-      )..createSync();
-      addTearDown(() => other.parent.deleteSync(recursive: true));
-      _allowExecute(other.path);
-      final install = _linkedInstall(linkTarget: other.path);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: install.binDirectory,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('a dangling path entry is skipped', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync(
-        'coverde_scope_dangling',
-      );
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      Link(
-        p.join(decoy.path, 'coverde'),
-      ).createSync(p.join(decoy.path, 'missing'));
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a bundle path that cannot be resolved is unknown', () {
-      final install = _linkedInstall();
-      final missingRoot = Directory.systemTemp.createTempSync(
-        'coverde_scope_missing',
-      );
-      addTearDown(() => missingRoot.deleteSync(recursive: true));
-      expect(
-        _lines(
-          resolved: p.join(missingRoot.path, _bundle(kind: 'local')),
-          script: install.library,
-          pathVariable: install.binDirectory,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('an absolute command outside install bin is unknown', () {
-      final install = _linkedInstall();
-      final command = File(
-        p.join(
-          Directory.systemTemp.createTempSync('coverde_scope_abs').path,
-          'coverde',
-        ),
-      )..createSync();
-      addTearDown(() => command.parent.deleteSync(recursive: true));
-      expect(
-        _lines(
-          resolved: install.resolved,
-          executable: command.path,
-          script: install.library,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('a relative command without a directory is unknown', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          executable: './coverde',
-          script: install.library,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
     test('a bundle executable without the install launcher', () {
       final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
-      final lines = _lines(
-        resolved: resolved,
-        script: resolved,
-        files: {
-          _sibling(resolved, 'pubspec.lock'): _lock(
-            source: 'hosted',
-            description: {'url': 'https://pub.dev'},
-          ),
-        },
+      expect(
+        _lines(
+          resolved: resolved,
+          script: resolved,
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
       );
-      final expected = Platform.isWindows
-          ? [
-              'executionScope: dart-install',
-              'source: hosted',
-              'name: coverde',
-              'version: 0.5.0-dev.1',
-              'url: https://pub.dev',
-            ]
-          : ['executionScope: unknown'];
-      expect(lines, expected);
     });
 
-    test('a short script name is the windows executable', () {
+    test('a short script name still resolves the bundle', () {
       final resolved = _bundle(kind: 'local');
-      final lines = _lines(
-        resolved: resolved,
-        script: 'coverde',
-        files: {
-          _sibling(resolved, 'pubspec.lock'): _lock(
-            source: 'path',
-            description: {'path': '/pkg', 'relative': false},
-          ),
-        },
+      expect(
+        _lines(
+          resolved: resolved,
+          script: 'coverde',
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'path',
+              description: {'path': '/pkg', 'relative': false},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: local',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'path: /pkg',
+          'relative: false',
+        ],
       );
-      final expected = Platform.isWindows
-          ? [
-              'executionScope: dart-install',
-              'source: local',
-              'name: coverde',
-              'version: 0.5.0-dev.1',
-              'path: /pkg',
-              'relative: false',
-            ]
-          : ['executionScope: unknown'];
-      expect(lines, expected);
     });
 
     test('a different executable name is unknown', () {
@@ -1000,14 +636,25 @@ packages:
 
     test('a file URI with an authority does not abort resolution', () {
       final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
-      final lines = _lines(
-        resolved: resolved,
-        scriptUri: Uri.parse('file://host/install/bin/coverde'),
+      expect(
+        _lines(
+          resolved: resolved,
+          scriptUri: Uri.parse('file://host/install/bin/coverde'),
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
       );
-      final expected = Platform.isWindows
-          ? ['executionScope: dart-install', 'source: hosted', 'name: coverde']
-          : ['executionScope: unknown'];
-      expect(lines, expected);
     });
 
     test('unrecognized bundle paths stay unknown', () {
@@ -1221,7 +868,47 @@ packages:
       },
     );
 
-    test('an unreadable pub global version is omitted', () {
+    test('a pub lock whose sdks field is a list is unknown', () {
+      final script = _globalSnapshot();
+      final lock = _lock(
+        source: 'hosted',
+        description: {'url': 'https://pub.dev'},
+      );
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_globalLock(script): 'sdks: []\n$lock'},
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a pub lock whose sdks field is a map still resolves', () {
+      final script = _globalSnapshot();
+      final lock = _lock(
+        source: 'hosted',
+        description: {'url': 'https://pub.dev'},
+      );
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): 'sdks:\n  dart: ">=3.0.0 <4.0.0"\n$lock',
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('an unreadable pub global version is unknown', () {
       final script = _globalSnapshot();
       expect(
         _lines(
@@ -1234,15 +921,48 @@ packages:
             ),
           },
         ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a pub source other than hosted, git, or path omits the source', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_globalLock(script): _lock(source: 'sdk')},
+        ),
         [
           'executionScope: dart-pub-global-activate',
-          'source: hosted',
           'name: coverde',
+          'version: 0.5.0-dev.1',
         ],
       );
     });
 
-    test('a path lock source omits the pub global source', () {
+    test('a path pub global lock without a directory omits the source', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): _lock(
+              source: 'path',
+              description: {'relative': true},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a path lock source reads the global lock', () {
       final script = _globalSnapshot();
       expect(
         _lines(
@@ -1258,20 +978,22 @@ packages:
         ),
         [
           'executionScope: dart-pub-global-activate',
+          'source: path',
           'name: coverde',
           'version: 1.2.3',
+          'path: /pkg',
+          'relative: true',
         ],
       );
     });
 
-    test('a missing pub global lock keeps the name', () {
+    test('a missing pub global lock is unknown', () {
       expect(_lines(resolved: 'dart', script: _globalSnapshot()), [
-        'executionScope: dart-pub-global-activate',
-        'name: coverde',
+        'executionScope: unknown',
       ]);
     });
 
-    test('a broken pub global lock keeps the name', () {
+    test('a broken pub global lock is unknown', () {
       final script = _globalSnapshot();
       expect(
         _lines(
@@ -1279,11 +1001,11 @@ packages:
           script: script,
           files: {_globalLock(script): 'a: ['},
         ),
-        ['executionScope: dart-pub-global-activate', 'name: coverde'],
+        ['executionScope: unknown'],
       );
     });
 
-    test('a path pub global snapshot reads the package pubspec', () {
+    test('a dart_tool snapshot is unknown', () {
       final script = _pathSnapshot();
       expect(
         _lines(
@@ -1291,18 +1013,11 @@ packages:
           script: script,
           files: {_pathPubspec(script): _pubspec()},
         ),
-        [
-          'executionScope: dart-pub-global-activate',
-          'source: path',
-          'name: coverde',
-          'version: 0.5.0-dev.1',
-          'path: pkg',
-          'relative: false',
-        ],
+        ['executionScope: unknown'],
       );
     });
 
-    test('a dartdev path snapshot uses the same source', () {
+    test('a dartdev snapshot is unknown', () {
       final script = _pathSnapshot(tool: 'dartdev');
       expect(
         _lines(
@@ -1310,32 +1025,466 @@ packages:
           script: script,
           files: {_pathPubspec(script): _pubspec(version: '1.2.3')},
         ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a bundle outside the data home is unknown', () {
+      final resolved = p.join(
+        'not-the-data-home',
+        _bundle(kind: 'hosted', id: const ['9.9.9']),
+      );
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: const {'DART_DATA_HOME': '', 'PUB_CACHE': ''},
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              version: '9.9.9',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('the custom data home supplies the version', () {
+      final home = p.join('custom-home');
+      final resolved = p.join(
+        home,
+        _bundle(kind: 'hosted', id: const ['1.2.3']),
+      );
+      final decoy = _bundle(kind: 'hosted', id: const ['9.9.9']);
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {'DART_DATA_HOME': home, 'PUB_CACHE': ''},
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              version: '1.2.3',
+              description: {'url': 'https://pub.dev'},
+            ),
+            _sibling(decoy, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              version: '9.9.9',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
         [
-          'executionScope: dart-pub-global-activate',
-          'source: path',
+          'executionScope: dart-install',
+          'source: hosted',
           'name: coverde',
           'version: 1.2.3',
-          'path: pkg',
-          'relative: false',
+          'url: https://pub.dev',
         ],
       );
     });
 
-    test('a path pubspec with another name omits the version', () {
-      final script = _pathSnapshot();
+    test('a Windows data home matches a bundle in another case', () {
+      if (!Platform.isWindows) return;
+      final resolved = p.join(r'C:\Data', _bundle(kind: 'local'));
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {'DART_DATA_HOME': r'c:\data', 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('an absolute data home matches a relative bundle', () {
+      final parent = Directory.systemTemp.createTempSync('coverde_scope_abs');
+      addTearDown(() => parent.deleteSync(recursive: true));
+      final canonical = Directory(parent.resolveSymbolicLinksSync());
+      final previous = Directory.current;
+      Directory.current = canonical.path;
+      addTearDown(() => Directory.current = previous);
+      final resolved = p.join('custom-home', _bundle(kind: 'local'));
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {
+            'DART_DATA_HOME': p.join(canonical.path, 'custom-home'),
+            'PUB_CACHE': '',
+          },
+          files: _localFiles(p.join(canonical.path, resolved)),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a relative data home matches an absolute bundle', () {
+      final parent = Directory.systemTemp.createTempSync('coverde_scope_rel');
+      addTearDown(() => parent.deleteSync(recursive: true));
+      final canonical = Directory(parent.resolveSymbolicLinksSync());
+      final previous = Directory.current;
+      Directory.current = canonical.path;
+      addTearDown(() => Directory.current = previous);
+      final resolved = p.join(
+        canonical.path,
+        'custom-home',
+        _bundle(kind: 'local'),
+      );
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: const {'DART_DATA_HOME': 'custom-home', 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a data home that contains app-bundles keeps its own bundle', () {
+      final home = p.join(
+        'custom',
+        'install',
+        'app-bundles',
+        'other',
+        'git',
+        'ref',
+      );
+      final resolved = p.join(home, _bundle(kind: 'local'));
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {'DART_DATA_HOME': home, 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a canonical executable matches a linked data home', () {
+      final root = Directory.systemTemp.createTempSync('coverde_scope_home');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final real = Directory(p.join(root.path, 'real', 'install'))
+        ..createSync(recursive: true);
+      final link = Link(p.join(root.path, 'link'))
+        ..createSync(p.dirname(real.path));
+      final requested = p.join(p.dirname(real.path), _bundle(kind: 'local'));
+      File(requested).createSync(recursive: true);
+      final resolved = File(requested).resolveSymbolicLinksSync();
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {'DART_DATA_HOME': link.path, 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a runtime image inside the bundle is a dart install', () {
+      final resolved = _bundle(
+        kind: 'hosted',
+        id: const ['1.0.0'],
+        executable: 'dartaotruntime',
+      );
+      expect(
+        _lines(
+          resolved: resolved,
+          executable: _launcher(),
+          files: {
+            _sibling(resolved, 'pubspec.lock'): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('the home directory supplies the pub cache', () {
+      final home = Directory.systemTemp.createTempSync('coverde_scope_home');
+      addTearDown(() => home.deleteSync(recursive: true));
+      final script = p.join(home.path, '.pub-cache', _globalSnapshot());
       expect(
         _lines(
           resolved: 'dart',
           script: script,
-          files: {_pathPubspec(script): _pubspec(name: 'other')},
+          windows: false,
+          environment: {'DART_DATA_HOME': '', 'HOME': home.path},
+          files: {_globalLock(script): _hostedLock()},
+        ),
+        _hostedPubScope,
+      );
+    });
+
+    test('an empty home directory leaves the pub cache unknown', () {
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: _globalSnapshot(),
+          windows: false,
+          environment: const {'DART_DATA_HOME': '', 'HOME': ''},
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a missing home directory leaves the pub cache unknown', () {
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: _globalSnapshot(),
+          windows: false,
+          environment: const {'DART_DATA_HOME': ''},
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('the Windows app data directory supplies the pub cache', () {
+      final local = Directory.systemTemp.createTempSync('coverde_scope_local');
+      addTearDown(() => local.deleteSync(recursive: true));
+      final script = p.join(local.path, 'Pub', 'Cache', _globalSnapshot());
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          windows: true,
+          environment: {'DART_DATA_HOME': '', 'LOCALAPPDATA': local.path},
+          files: {_globalLock(script): _hostedLock()},
+        ),
+        _hostedPubScope,
+      );
+    });
+
+    test(
+      'an empty Windows app data directory leaves the pub cache unknown',
+      () {
+        expect(
+          _lines(
+            resolved: 'dart',
+            script: _globalSnapshot(),
+            windows: true,
+            environment: const {'DART_DATA_HOME': '', 'LOCALAPPDATA': ''},
+          ),
+          ['executionScope: unknown'],
+        );
+      },
+    );
+
+    test(
+      'a missing Windows app data directory leaves the pub cache unknown',
+      () {
+        expect(
+          _lines(
+            resolved: 'dart',
+            script: _globalSnapshot(),
+            windows: true,
+            environment: const {'DART_DATA_HOME': ''},
+          ),
+          ['executionScope: unknown'],
+        );
+      },
+    );
+
+    test('a package directory that cannot be stated is unknown', () {
+      final script = _globalSnapshot();
+      final lines = IOOverrides.runZoned(
+        () => _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_globalLock(script): _hostedLock()},
+        ),
+        fseGetTypeSync: (path, _) => throw FileSystemException('denied', path),
+      );
+      expect(lines, ['executionScope: unknown']);
+    });
+
+    test('a nonempty pub cache supplies the snapshot', () {
+      final cache = p.join('custom-cache');
+      final script = p.join(cache, _globalSnapshot());
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: {'DART_DATA_HOME': '', 'PUB_CACHE': cache},
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
         ),
         [
           'executionScope: dart-pub-global-activate',
-          'source: path',
+          'source: hosted',
           'name: coverde',
-          'path: pkg',
-          'relative: false',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
         ],
+      );
+    });
+
+    test('a snapshot outside the configured pub cache is unknown', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: const {'DART_DATA_HOME': '', 'PUB_CACHE': 'other-cache'},
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('an executable argument names the pub global snapshot', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: p.join('bin', 'coverde.dart'),
+          executableArguments: [script],
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('a pub global entry does not need to be direct main', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): '''
+packages:
+  coverde:
+    dependency: transitive
+    source: hosted
+    description:
+      url: "https://pub.dev"
+    version: "1.2.3"
+''',
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+          'version: 1.2.3',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('a snapshot symlink that leaves the pub cache is unknown', () {
+      final root = Directory.systemTemp.createTempSync('coverde_scope_out');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final bin = Directory(
+        p.join(root.path, 'cache', 'global_packages', 'coverde', 'bin'),
+      )..createSync(recursive: true);
+      final outside = File(p.join(root.path, 'outside.snapshot'))
+        ..writeAsStringSync('nope');
+      final script = p.join(bin.path, 'coverde.snapshot');
+      Link(script).createSync(outside.path);
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: {
+            'DART_DATA_HOME': '',
+            'PUB_CACHE': p.join(root.path, 'cache'),
+          },
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a canonical snapshot matches a linked pub cache', () {
+      final root = Directory.systemTemp.createTempSync('coverde_scope_cache');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final real = Directory(p.join(root.path, 'real'))..createSync();
+      final link = Link(p.join(root.path, 'link'))..createSync(real.path);
+      final requested = p.join(real.path, _globalSnapshot());
+      File(requested).createSync(recursive: true);
+      final script = File(requested).resolveSymbolicLinksSync();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: {'DART_DATA_HOME': '', 'PUB_CACHE': link.path},
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('a symlinked pub global package is unknown', () {
+      final root = Directory.systemTemp.createTempSync('coverde_scope_link');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final real = Directory(p.join(root.path, 'real', 'coverde'))
+        ..createSync(recursive: true);
+      final listed = p.join(root.path, 'cache', 'global_packages');
+      Directory(listed).createSync(recursive: true);
+      Link(p.join(listed, 'coverde')).createSync(real.path);
+      final script = p.join(listed, 'coverde', 'bin', 'coverde.snapshot');
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: {
+            'DART_DATA_HOME': '',
+            'PUB_CACHE': p.join(root.path, 'cache'),
+          },
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        ['executionScope: unknown'],
       );
     });
 
@@ -1391,6 +1540,22 @@ packages:
     expect(files.read(file.path), 'ok');
     expect(files.read(p.join(directory.path, 'missing')), isNull);
     expect(files.read(directory.path), isNull);
+    final linked = Link(p.join(directory.path, 'linked.lock'))
+      ..createSync(file.path);
+    expect(files.read(linked.path), 'ok');
+    expect(
+      IOOverrides.runZoned(
+        () => files.read(file.path),
+        fseGetTypeSync: (path, _) => throw FileSystemException('denied', path),
+      ),
+      isNull,
+    );
+    if (!Platform.isWindows) {
+      final pipe = p.join(directory.path, 'pipe.lock');
+      final result = Process.runSync('mkfifo', [pipe]);
+      if (result.exitCode != 0) fail('${result.stderr}');
+      expect(files.read(pipe), isNull);
+    }
   });
 }
 
@@ -1407,16 +1572,16 @@ List<String> _lines({
   required String resolved,
   String? script,
   String? executable,
+  List<String> executableArguments = const [],
   Uri? scriptUri,
-  String pathVariable = '',
-  String? currentDirectory = '',
-  List<String>? executeCommands,
+  Map<String, String>? environment,
   Map<String, String> files = const {},
+  bool? windows,
 }) {
   return resolveCliExecutionScope(
     PlatformSnapshot(
       executable: executable ?? 'coverde',
-      executableArguments: const [],
+      executableArguments: executableArguments,
       localeName: 'en',
       localHostname: 'host',
       numberOfProcessors: 1,
@@ -1428,11 +1593,37 @@ List<String> _lines({
       version: '3.13.3',
     ),
     files: _MemoryFiles(files),
-    pathVariable: pathVariable,
-    currentDirectory: currentDirectory,
-    executeCommands: executeCommands,
+    environment: environment ?? _fixtureEnvironment(resolved),
+    windows: windows,
   ).logLines;
 }
+
+/// Relative fixtures sit under an empty `DART_DATA_HOME`. An absolute bundle
+/// path uses the directory that contains its `install` segment.
+Map<String, String> _fixtureEnvironment(String resolved) {
+  return {'DART_DATA_HOME': _fixtureDataHome(resolved), 'PUB_CACHE': ''};
+}
+
+String _fixtureDataHome(String resolved) {
+  final segments = p.split(p.normalize(resolved));
+  for (var index = 1; index < segments.length; index++) {
+    if (segments[index - 1] == 'install' && segments[index] == 'app-bundles') {
+      return p.joinAll(segments.sublist(0, index - 1));
+    }
+  }
+  return '';
+}
+
+const _hostedPubScope = [
+  'executionScope: dart-pub-global-activate',
+  'source: hosted',
+  'name: coverde',
+  'version: 0.5.0-dev.1',
+  'url: https://pub.dev',
+];
+
+String _hostedLock() =>
+    _lock(source: 'hosted', description: {'url': 'https://pub.dev'});
 
 final _localScope = [
   'executionScope: dart-install',
@@ -1450,42 +1641,6 @@ Map<String, String> _localFiles(String resolved) {
       description: {'path': '/pkg', 'relative': false},
     ),
   };
-}
-
-String get _pathListSeparator => Platform.isWindows ? ';' : ':';
-
-void _allowExecute(String path) {
-  if (Platform.isWindows) return;
-  final result = Process.runSync('chmod', ['a+x', path]);
-  if (result.exitCode != 0) fail('${result.stderr}');
-}
-
-final class _LinkedInstall {
-  const _LinkedInstall({
-    required this.resolved,
-    required this.binDirectory,
-    required this.library,
-  });
-
-  final String resolved;
-  final String binDirectory;
-  final String library;
-}
-
-_LinkedInstall _linkedInstall({String? linkTarget}) {
-  final root = Directory.systemTemp.createTempSync('coverde_scope_link');
-  addTearDown(() => root.deleteSync(recursive: true));
-  final resolved = p.join(root.path, _bundle(kind: 'local'));
-  File(resolved).createSync(recursive: true);
-  _allowExecute(resolved);
-  final binDirectory = p.join(root.path, 'install', 'bin');
-  Directory(binDirectory).createSync(recursive: true);
-  Link(p.join(binDirectory, 'coverde')).createSync(linkTarget ?? resolved);
-  return _LinkedInstall(
-    resolved: resolved,
-    binDirectory: binDirectory,
-    library: p.join(p.dirname(p.dirname(resolved)), 'lib', 'coverde.so'),
-  );
 }
 
 String _launcher([String name = 'coverde']) => p.join('install', 'bin', name);

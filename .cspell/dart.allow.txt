@@ -15,7 +15,9 @@ fnf
 fnh
 forloop
 linkifies
+LOCALAPPDATA
 Menlo
+mkfifo
 mocktail
 pana
 posix

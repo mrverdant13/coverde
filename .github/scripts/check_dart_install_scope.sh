@@ -1,19 +1,111 @@
 #!/usr/bin/env bash
 # Install this repo and require the verbose scope lines.
 #
-# Usage: check_dart_install_scope.sh install|dart-pub-global-activate local|git|hosted|path
+# Usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
 # and 3.11 keep that ref as several directory segments for dart install.
 # Hosted installs the coverde package published on pub.dev.
 # Pub global path is checked on Dart 3.10, which still snapshots that source.
+#
+# Optional environment:
+#   COVERDE_OVERRIDE_DART_DATA_HOME  plant a decoy at the default data home,
+#                                    then install under a custom DART_DATA_HOME
+#   COVERDE_OVERRIDE_PUB_CACHE       plant a decoy at the default pub cache,
+#                                    then activate under a custom PUB_CACHE
+#   COVERDE_COPY_DEST                copy the native bundle executable to
+#                                    $work/<dest> and require an unknown scope
+# A non-empty value selects that behavior. The value is not the filesystem path.
 set -euo pipefail
 
-activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
-source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate source}"
+activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source}"
+source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source}"
+override_data_home="${COVERDE_OVERRIDE_DART_DATA_HOME:-}"
+override_pub_cache="${COVERDE_OVERRIDE_PUB_CACHE:-}"
+copy_dest="${COVERDE_COPY_DEST:-}"
+if [[ -n "$copy_dest" && ! "$copy_dest" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "copy destination must be one path segment: $copy_dest" >&2
+  exit 2
+fi
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
+# A lock `dart installed` would reject. The version cannot collide with a
+# real coverde release, so a log of it means the default root won.
+decoy_version="0.0.0-decoy"
+
+write_decoy_lock() {
+  local lock="$1"
+  mkdir -p "$(dirname "$lock")"
+  cat > "$lock" <<EOF
+packages:
+  coverde:
+    dependency: "direct main"
+    description:
+      url: "https://pub.dev"
+    source: hosted
+    version: "$decoy_version"
+EOF
+}
+
+default_data_home() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "$LOCALAPPDATA/Dart"
+    return
+  fi
+  if [[ -n "${XDG_STATE_HOME:-}" ]]; then
+    printf '%s\n' "$XDG_STATE_HOME/Dart"
+    return
+  fi
+  printf '%s\n' "$HOME/.local/state/Dart"
+}
+
+default_pub_cache() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "$LOCALAPPDATA/Pub/Cache"
+    return
+  fi
+  printf '%s\n' "$HOME/.pub-cache"
+}
+
+plant_install_decoy() {
+  local root
+  root="$(default_data_home)/install/app-bundles/coverde/hosted/$decoy_version"
+  mkdir -p "$root/bundle/bin"
+  write_decoy_lock "$root/pubspec.lock"
+}
+
+plant_pub_cache_decoy() {
+  local root
+  root="$(default_pub_cache)/global_packages/coverde"
+  write_decoy_lock "$root/pubspec.lock"
+}
+
+# Point the default data home and pub cache at this job's temp directory.
+# The decoy still sits where a resolver that ignored the override would look,
+# and the caller's real activation lock is left alone.
+isolate_default_roots() {
+  local home="$work/default-home"
+  mkdir -p "$home"
+  if command -v cygpath >/dev/null 2>&1; then
+    export HOME="$(cygpath -w "$home")"
+    export LOCALAPPDATA="$(cygpath -w "$home")"
+  else
+    export HOME="$home"
+    export XDG_STATE_HOME="$home"
+  fi
+}
+
 # Keep the install out of the real Dart data home.
+# A decoy is planted at the default root before this override is exported.
+if [[ -n "$override_data_home" || -n "$override_pub_cache" ]]; then
+  isolate_default_roots
+fi
+if [[ -n "$override_data_home" ]]; then
+  plant_install_decoy
+fi
+if [[ -n "$override_pub_cache" ]]; then
+  plant_pub_cache_decoy
+fi
 if command -v cygpath >/dev/null 2>&1; then
   DART_DATA_HOME="$(cygpath -w "$work/home")"
   export DART_DATA_HOME
@@ -123,6 +215,31 @@ case "$activator" in
       exit 1
     fi
     ;;
+  both)
+    dart install "$repo_root/packages/coverde_cli" | tee "$install_log"
+    install_launcher="$(
+      grep '^Installed:' "$install_log" | tail -n 1 | sed 's|^Installed: ||' || true
+    )"
+    if [[ -z "$install_launcher" ]]; then
+      echo "dart install did not report an Installed: path" >&2
+      exit 1
+    fi
+    if command -v cygpath >/dev/null 2>&1; then
+      install_launcher="$(cygpath -u "$install_launcher")"
+      PUB_CACHE="$(cygpath -w "$pub_cache")"
+      export PUB_CACHE
+      launcher_file="coverde.bat"
+    else
+      export PUB_CACHE="$pub_cache"
+      launcher_file="coverde"
+    fi
+    dart pub global activate coverde | tee "$install_log"
+    pub_launcher="$pub_cache/bin/$launcher_file"
+    if [[ ! -e "$pub_launcher" ]]; then
+      echo "pub global did not install $pub_launcher" >&2
+      exit 1
+    fi
+    ;;
   *)
     echo "unknown activator: $activator" >&2
     exit 2
@@ -172,7 +289,21 @@ check_invocation() {
   fi
   output="${output//$'\r'/}"
   printf '%s\n' "$output"
+  if [[ "$activator" == dart-pub-global-activate && "$source_kind" == path ]]; then
+    require "executionScope: unknown"
+    if printf '%s\n' "$output" | grep -F -x -q -- \
+      'executionScope: dart-pub-global-activate'; then
+      echo "a path activation was labeled pub global" >&2
+      exit 1
+    fi
+    return
+  fi
   require "name: coverde"
+  if [[ -n "$override_data_home" || -n "$override_pub_cache" ]] && \
+    printf '%s\n' "$output" | grep -F -x -q "version: $decoy_version"; then
+    echo "decoy version was reported" >&2
+    exit 1
+  fi
   case "$activator" in
     install)
       require "executionScope: dart-install"
@@ -217,15 +348,39 @@ check_invocation() {
           hosted_version="$(_hosted_lock_version)" || exit 1
           require "version: $hosted_version"
           ;;
-        path)
-          require "version: $version"
-          require "source: path"
-          require "relative: false"
-          require_package_path
-          ;;
       esac
       ;;
   esac
+}
+
+# The copied file is the bundle executable, outside the install root.
+# Its sibling lib directory is copied so a Linux runtime image can start.
+copy_native_executable() {
+  local source="$installed" dest_root="$work/$copy_dest" dest_dir src_lib
+  dest_dir="$dest_root/bin"
+  mkdir -p "$dest_dir"
+  if command -v cygpath >/dev/null 2>&1; then
+    source="$(
+      grep -o '"[^"]*\.exe"' "$installed" | head -n 1 | tr -d '"'
+    )"
+    if [[ -z "$source" ]]; then
+      echo "install stub has no exe path: $installed" >&2
+      exit 1
+    fi
+    cp "$source" "$dest_dir/coverde.exe"
+    copied="$dest_dir/coverde.exe"
+  else
+    if [[ -L "$installed" ]]; then
+      source="$(readlink -f "$installed")"
+    fi
+    cp -L "$source" "$dest_dir/coverde"
+    chmod +x "$dest_dir/coverde"
+    copied="$dest_dir/coverde"
+  fi
+  src_lib="$(dirname "$(dirname "$source")")/lib"
+  if [[ -d "$src_lib" ]]; then
+    cp -a "$src_lib" "$dest_root/lib"
+  fi
 }
 
 # The published version lives in the bundle path, not in this checkout.
@@ -271,6 +426,41 @@ _hosted_lock_version() {
   printf '%s\n' "$version"
 }
 
+if [[ "$activator" == both ]]; then
+  activator=install
+  source_kind=local
+  installed="$install_launcher"
+  bin_dir="$(dirname -- "$installed")"
+  launcher_file="${installed##*/}"
+  check_invocation "$installed"
+  activator=dart-pub-global-activate
+  source_kind=hosted
+  installed="$pub_launcher"
+  bin_dir="$(dirname -- "$installed")"
+  launcher_file="${installed##*/}"
+  check_invocation "$installed"
+  exit 0
+fi
+
 check_invocation "$installed"
 PATH="$bin_dir:$PATH" check_invocation "$launcher_file"
 (cd "$bin_dir" && check_invocation "./$launcher_file")
+
+if [[ -n "$copy_dest" ]]; then
+  copy_native_executable
+  activator=install
+  if ! output="$(
+    COVERDE_VERBOSE=true "$copied" --no-update-check rm "$absent" 2>&1
+  )"; then
+    printf '%s\n' "$output"
+    exit 1
+  fi
+  output="${output//$'\r'/}"
+  printf '%s\n' "$output"
+  require "executionScope: unknown"
+  if printf '%s\n' "$output" | grep -F -x -q -- \
+    'executionScope: dart-install'; then
+    echo "relocated executable kept the dart install scope" >&2
+    exit 1
+  fi
+fi

@@ -3,6 +3,7 @@ codecov
 dejavu
 endgroup
 labeler
+LOCALAPPDATA
 longpaths
 mapfile
 mrverdant13
