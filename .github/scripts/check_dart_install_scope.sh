@@ -80,8 +80,26 @@ plant_pub_cache_decoy() {
   write_decoy_lock "$root/pubspec.lock"
 }
 
+# Point the default data home and pub cache at this job's temp directory.
+# The decoy still sits where a resolver that ignored the override would look,
+# and the caller's real activation lock is left alone.
+isolate_default_roots() {
+  local home="$work/default-home"
+  mkdir -p "$home"
+  if command -v cygpath >/dev/null 2>&1; then
+    export HOME="$(cygpath -w "$home")"
+    export LOCALAPPDATA="$(cygpath -w "$home")"
+  else
+    export HOME="$home"
+    export XDG_STATE_HOME="$home"
+  fi
+}
+
 # Keep the install out of the real Dart data home.
 # A decoy is planted at the default root before this override is exported.
+if [[ -n "$override_data_home" || -n "$override_pub_cache" ]]; then
+  isolate_default_roots
+fi
 if [[ -n "$override_data_home" ]]; then
   plant_install_decoy
 fi

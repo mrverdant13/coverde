@@ -868,6 +868,46 @@ packages:
       },
     );
 
+    test('a pub lock whose sdks field is a list is unknown', () {
+      final script = _globalSnapshot();
+      final lock = _lock(
+        source: 'hosted',
+        description: {'url': 'https://pub.dev'},
+      );
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_globalLock(script): 'sdks: []\n$lock'},
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a pub lock whose sdks field is a map still resolves', () {
+      final script = _globalSnapshot();
+      final lock = _lock(
+        source: 'hosted',
+        description: {'url': 'https://pub.dev'},
+      );
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): 'sdks:\n  dart: ">=3.0.0 <4.0.0"\n$lock',
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
     test('an unreadable pub global version is unknown', () {
       final script = _globalSnapshot();
       expect(
@@ -1004,6 +1044,28 @@ packages:
           'version: 1.2.3',
           'url: https://pub.dev',
         ],
+      );
+    });
+
+    test('a relative data home matches an absolute bundle', () {
+      final parent = Directory.systemTemp.createTempSync('coverde_scope_rel');
+      addTearDown(() => parent.deleteSync(recursive: true));
+      final canonical = Directory(parent.resolveSymbolicLinksSync());
+      final previous = Directory.current;
+      Directory.current = canonical.path;
+      addTearDown(() => Directory.current = previous);
+      final resolved = p.join(
+        canonical.path,
+        'custom-home',
+        _bundle(kind: 'local'),
+      );
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: const {'DART_DATA_HOME': 'custom-home', 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
       );
     });
 

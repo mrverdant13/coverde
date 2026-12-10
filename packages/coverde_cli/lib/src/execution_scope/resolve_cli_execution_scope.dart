@@ -161,12 +161,27 @@ _Bundle? _bundleUnderRoot(String filePath, Map<String, String> environment) {
   return _bundleInRoot(identity, canonicalRoot);
 }
 
+/// `isWithin` absolutizes the relative path when the other is absolute.
+///
+/// The split has to use that same pair. A relative root otherwise never
+/// shares the absolute file's prefix.
+({String file, String root}) _absolutePair(String filePath, String root) {
+  if (p.isAbsolute(filePath) == p.isAbsolute(root)) {
+    return (file: filePath, root: p.normalize(root));
+  }
+  if (p.isAbsolute(filePath)) {
+    return (file: filePath, root: p.normalize(p.absolute(root)));
+  }
+  return (file: p.normalize(p.absolute(filePath)), root: p.normalize(root));
+}
+
 /// [root] is the `install` directory. Parsing starts at its `app-bundles`
 /// child, so an earlier `app-bundles` segment inside the data home is not
 /// the bundle. A git ref may still contain slashes after that child.
 _Bundle? _bundleInRoot(String filePath, String root) {
-  final rootSegments = _segments(p.normalize(root));
-  final segments = _segments(filePath);
+  final aligned = _absolutePair(filePath, root);
+  final rootSegments = _segments(aligned.root);
+  final segments = _segments(aligned.file);
   final index = rootSegments.length;
   if (segments.length < index + 6 ||
       segments[segments.length - 2] != 'bin' ||
@@ -331,10 +346,14 @@ CliExecutionScope _fromPubGlobal(
   _CachedPubGlobal global,
   ExecutionScopeFiles files,
 ) {
-  final entry = _packageEntry(
-    _yamlMap(files.read(p.join(global.lockDirectory, 'pubspec.lock'))),
-    global.package,
+  final doc = _yamlMap(
+    files.read(p.join(global.lockDirectory, 'pubspec.lock')),
   );
+  // `LockFile.load` requires `sdks` to be a map when the field is present.
+  if (doc != null && doc.containsKey('sdks') && doc['sdks'] is! YamlMap) {
+    return const UnknownCliExecutionScope();
+  }
+  final entry = _packageEntry(doc, global.package);
   if (entry == null) return const UnknownCliExecutionScope();
   final version = _parseVersion(entry['version']);
   // `LockFile.load` parses the version and `list` does not catch that failure.
