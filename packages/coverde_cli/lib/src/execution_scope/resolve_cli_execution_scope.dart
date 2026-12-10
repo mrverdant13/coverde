@@ -1,6 +1,7 @@
 import 'package:coverde/src/execution_scope/cli_execution_scope.dart';
 import 'package:coverde/src/execution_scope/platform_snapshot.dart';
 import 'package:dart_data_home/dart_data_home.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:universal_io/io.dart';
@@ -39,15 +40,23 @@ final class IoExecutionScopeFiles implements ExecutionScopeFiles {
 /// entry when the script is not that file, inside the real pub cache.
 /// [environment] supplies `DART_DATA_HOME` and `PUB_CACHE`. A lock the
 /// corresponding list command would reject resolves as unknown.
+///
+/// [windows] selects the Windows default pub cache. Tests set it so both
+/// default roots run on every platform. Callers omit it.
 CliExecutionScope resolveCliExecutionScope(
   PlatformSnapshot snapshot, {
   ExecutionScopeFiles files = const IoExecutionScopeFiles(),
   Map<String, String>? environment,
+  @visibleForTesting bool? windows,
 }) {
   final resolved = environment ?? Platform.environment;
   final bundle = _bundleUnderRoot(snapshot.resolvedExecutable, resolved);
   if (bundle != null) return _fromBundle(bundle, files);
-  final global = _pubGlobal(snapshot, resolved);
+  final global = _pubGlobal(
+    snapshot,
+    resolved,
+    windows: windows ?? Platform.isWindows,
+  );
   if (global == null) return const UnknownCliExecutionScope();
   return _fromPubGlobal(global, files);
 }
@@ -62,9 +71,12 @@ String? _installRoot(Map<String, String> environment) {
 }
 
 /// Pub's default cache directory, including a set but empty `PUB_CACHE`.
-String? _pubCacheRoot(Map<String, String> environment) {
+String? _pubCacheRoot(
+  Map<String, String> environment, {
+  required bool windows,
+}) {
   if (environment.containsKey('PUB_CACHE')) return environment['PUB_CACHE'];
-  if (Platform.isWindows) {
+  if (windows) {
     final localAppData = environment['LOCALAPPDATA'];
     if (localAppData == null || localAppData.isEmpty) return null;
     return p.join(localAppData, 'Pub', 'Cache');
@@ -133,6 +145,12 @@ String _plainExecutable(String name) {
 
 List<String> _segments(String path) => p.split(path);
 
+/// Windows path segments match in either case.
+bool _sameSegment(String left, String right) {
+  final sameCase = left.toLowerCase() == right.toLowerCase();
+  return left == right || (Platform.isWindows && sameCase);
+}
+
 enum _Marker { hosted, git, local }
 
 final class _Bundle {
@@ -190,7 +208,7 @@ _Bundle? _bundleInRoot(String filePath, String root) {
     return null;
   }
   for (var i = 0; i < rootSegments.length; i++) {
-    if (segments[i] != rootSegments[i]) return null;
+    if (!_sameSegment(segments[i], rootSegments[i])) return null;
   }
   return _bundleAt(segments, index, _plainExecutable(segments.last));
 }
@@ -279,14 +297,15 @@ DartInstallCliExecutionScope _scope(
 /// the source entry point, so it stays unknown.
 _CachedPubGlobal? _pubGlobal(
   PlatformSnapshot snapshot,
-  Map<String, String> environment,
-) {
+  Map<String, String> environment, {
+  required bool windows,
+}) {
   final script = _locationPath(snapshot.script);
   if (_parseCached(script) != null) {
-    return _cachedGlobal(script, environment);
+    return _cachedGlobal(script, environment, windows: windows);
   }
   for (final argument in snapshot.executableArguments) {
-    final found = _cachedGlobal(argument, environment);
+    final found = _cachedGlobal(argument, environment, windows: windows);
     if (found != null) return found;
   }
   return null;
@@ -295,9 +314,10 @@ _CachedPubGlobal? _pubGlobal(
 /// `global_packages/<package>/bin/<snapshot>` under the real pub cache.
 _CachedPubGlobal? _cachedGlobal(
   String filePath,
-  Map<String, String> environment,
-) {
-  final cache = _pubCacheRoot(environment);
+  Map<String, String> environment, {
+  required bool windows,
+}) {
+  final cache = _pubCacheRoot(environment, windows: windows);
   if (cache == null) return null;
   final parsed = _parseCached(p.normalize(filePath));
   if (parsed != null) {

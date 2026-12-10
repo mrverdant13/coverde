@@ -925,6 +925,43 @@ packages:
       );
     });
 
+    test('a pub source other than hosted, git, or path omits the source', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_globalLock(script): _lock(source: 'sdk')},
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
+    test('a path pub global lock without a directory omits the source', () {
+      final script = _globalSnapshot();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          files: {
+            _globalLock(script): _lock(
+              source: 'path',
+              description: {'relative': true},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+        ],
+      );
+    });
+
     test('a path lock source reads the global lock', () {
       final script = _globalSnapshot();
       expect(
@@ -1047,6 +1084,40 @@ packages:
       );
     });
 
+    test('a Windows data home matches a bundle in another case', () {
+      if (!Platform.isWindows) return;
+      final resolved = p.join(r'C:\Data', _bundle(kind: 'local'));
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {'DART_DATA_HOME': r'c:\data', 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('an absolute data home matches a relative bundle', () {
+      final parent = Directory.systemTemp.createTempSync('coverde_scope_abs');
+      addTearDown(() => parent.deleteSync(recursive: true));
+      final canonical = Directory(parent.resolveSymbolicLinksSync());
+      final previous = Directory.current;
+      Directory.current = canonical.path;
+      addTearDown(() => Directory.current = previous);
+      final resolved = p.join('custom-home', _bundle(kind: 'local'));
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {
+            'DART_DATA_HOME': p.join(canonical.path, 'custom-home'),
+            'PUB_CACHE': '',
+          },
+          files: _localFiles(p.join(canonical.path, resolved)),
+        ),
+        _localScope,
+      );
+    });
+
     test('a relative data home matches an absolute bundle', () {
       final parent = Directory.systemTemp.createTempSync('coverde_scope_rel');
       addTearDown(() => parent.deleteSync(recursive: true));
@@ -1134,6 +1205,105 @@ packages:
           'url: https://pub.dev',
         ],
       );
+    });
+
+    test('the home directory supplies the pub cache', () {
+      final home = Directory.systemTemp.createTempSync('coverde_scope_home');
+      addTearDown(() => home.deleteSync(recursive: true));
+      final script = p.join(home.path, '.pub-cache', _globalSnapshot());
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          windows: false,
+          environment: {'DART_DATA_HOME': '', 'HOME': home.path},
+          files: {_globalLock(script): _hostedLock()},
+        ),
+        _hostedPubScope,
+      );
+    });
+
+    test('an empty home directory leaves the pub cache unknown', () {
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: _globalSnapshot(),
+          windows: false,
+          environment: const {'DART_DATA_HOME': '', 'HOME': ''},
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a missing home directory leaves the pub cache unknown', () {
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: _globalSnapshot(),
+          windows: false,
+          environment: const {'DART_DATA_HOME': ''},
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('the Windows app data directory supplies the pub cache', () {
+      final local = Directory.systemTemp.createTempSync('coverde_scope_local');
+      addTearDown(() => local.deleteSync(recursive: true));
+      final script = p.join(local.path, 'Pub', 'Cache', _globalSnapshot());
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          windows: true,
+          environment: {'DART_DATA_HOME': '', 'LOCALAPPDATA': local.path},
+          files: {_globalLock(script): _hostedLock()},
+        ),
+        _hostedPubScope,
+      );
+    });
+
+    test(
+      'an empty Windows app data directory leaves the pub cache unknown',
+      () {
+        expect(
+          _lines(
+            resolved: 'dart',
+            script: _globalSnapshot(),
+            windows: true,
+            environment: const {'DART_DATA_HOME': '', 'LOCALAPPDATA': ''},
+          ),
+          ['executionScope: unknown'],
+        );
+      },
+    );
+
+    test(
+      'a missing Windows app data directory leaves the pub cache unknown',
+      () {
+        expect(
+          _lines(
+            resolved: 'dart',
+            script: _globalSnapshot(),
+            windows: true,
+            environment: const {'DART_DATA_HOME': ''},
+          ),
+          ['executionScope: unknown'],
+        );
+      },
+    );
+
+    test('a package directory that cannot be stated is unknown', () {
+      final script = _globalSnapshot();
+      final lines = IOOverrides.runZoned(
+        () => _lines(
+          resolved: 'dart',
+          script: script,
+          files: {_globalLock(script): _hostedLock()},
+        ),
+        fseGetTypeSync: (path, _) => throw FileSystemException('denied', path),
+      );
+      expect(lines, ['executionScope: unknown']);
     });
 
     test('a nonempty pub cache supplies the snapshot', () {
@@ -1373,6 +1543,13 @@ packages:
     final linked = Link(p.join(directory.path, 'linked.lock'))
       ..createSync(file.path);
     expect(files.read(linked.path), 'ok');
+    expect(
+      IOOverrides.runZoned(
+        () => files.read(file.path),
+        fseGetTypeSync: (path, _) => throw FileSystemException('denied', path),
+      ),
+      isNull,
+    );
     if (!Platform.isWindows) {
       final pipe = p.join(directory.path, 'pipe.lock');
       final result = Process.runSync('mkfifo', [pipe]);
@@ -1399,6 +1576,7 @@ List<String> _lines({
   Uri? scriptUri,
   Map<String, String>? environment,
   Map<String, String> files = const {},
+  bool? windows,
 }) {
   return resolveCliExecutionScope(
     PlatformSnapshot(
@@ -1416,6 +1594,7 @@ List<String> _lines({
     ),
     files: _MemoryFiles(files),
     environment: environment ?? _fixtureEnvironment(resolved),
+    windows: windows,
   ).logLines;
 }
 
@@ -1434,6 +1613,17 @@ String _fixtureDataHome(String resolved) {
   }
   return '';
 }
+
+const _hostedPubScope = [
+  'executionScope: dart-pub-global-activate',
+  'source: hosted',
+  'name: coverde',
+  'version: 0.5.0-dev.1',
+  'url: https://pub.dev',
+];
+
+String _hostedLock() =>
+    _lock(source: 'hosted', description: {'url': 'https://pub.dev'});
 
 final _localScope = [
   'executionScope: dart-install',
