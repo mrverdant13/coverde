@@ -13,8 +13,9 @@ jobs:
       ${{ case(
         matrix.activator == 'install', 'dart install',
         matrix.activator == 'dart-pub-global-activate', 'dart pub global activate',
+        matrix.activator == 'both', 'both registries',
         'unknown activator'
-      ) }} ${{ matrix.source }} (${{ matrix.sdk }}, ${{ matrix.os }})
+      ) }} ${{ matrix.source }}${{ matrix.dart_data_home && ' +data-home' || '' }}${{ matrix.pub_cache && ' +pub-cache' || '' }}${{ matrix.copy_dest && ' +copy' || '' }} (${{ matrix.sdk }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -108,6 +109,136 @@ jobs:
             sdk: 3.10.0
             source: path
             activator: dart-pub-global-activate
+          # Custom DART_DATA_HOME, with a decoy bundle at the default data home.
+          - os: ubuntu-latest
+            sdk: 3.10.0
+            source: local
+            activator: install
+            dart_data_home: custom
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: local
+            activator: install
+            dart_data_home: custom
+          - os: ubuntu-latest
+            sdk: stable
+            source: local
+            activator: install
+            dart_data_home: custom
+          - os: windows-latest
+            sdk: 3.10.0
+            source: local
+            activator: install
+            dart_data_home: custom
+          - os: windows-latest
+            sdk: 3.12.0
+            source: local
+            activator: install
+            dart_data_home: custom
+          - os: windows-latest
+            sdk: stable
+            source: local
+            activator: install
+            dart_data_home: custom
+          # Custom PUB_CACHE, with a decoy package at the default pub cache.
+          - os: ubuntu-latest
+            sdk: 3.10.0
+            source: hosted
+            activator: dart-pub-global-activate
+            pub_cache: custom
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: hosted
+            activator: dart-pub-global-activate
+            pub_cache: custom
+          - os: ubuntu-latest
+            sdk: stable
+            source: hosted
+            activator: dart-pub-global-activate
+            pub_cache: custom
+          - os: windows-latest
+            sdk: 3.10.0
+            source: hosted
+            activator: dart-pub-global-activate
+            pub_cache: custom
+          - os: windows-latest
+            sdk: 3.12.0
+            source: hosted
+            activator: dart-pub-global-activate
+            pub_cache: custom
+          - os: windows-latest
+            sdk: stable
+            source: hosted
+            activator: dart-pub-global-activate
+            pub_cache: custom
+          # Native bundle executable copied outside the install root.
+          - os: ubuntu-latest
+            sdk: 3.10.0
+            source: local
+            activator: install
+            copy_dest: unrelated
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: local
+            activator: install
+            copy_dest: unrelated
+          - os: ubuntu-latest
+            sdk: stable
+            source: local
+            activator: install
+            copy_dest: unrelated
+          - os: windows-latest
+            sdk: 3.10.0
+            source: local
+            activator: install
+            copy_dest: unrelated
+          - os: windows-latest
+            sdk: 3.12.0
+            source: local
+            activator: install
+            copy_dest: unrelated
+          - os: windows-latest
+            sdk: stable
+            source: local
+            activator: install
+            copy_dest: unrelated
+          # Both registries. The install is local; the global package is hosted.
+          - os: ubuntu-latest
+            sdk: 3.10.0
+            source: local
+            activator: both
+            dart_data_home: custom
+            pub_cache: custom
+          - os: ubuntu-latest
+            sdk: 3.12.0
+            source: local
+            activator: both
+            dart_data_home: custom
+            pub_cache: custom
+          - os: ubuntu-latest
+            sdk: stable
+            source: local
+            activator: both
+            dart_data_home: custom
+            pub_cache: custom
+          - os: windows-latest
+            sdk: 3.10.0
+            source: local
+            activator: both
+            dart_data_home: custom
+            pub_cache: custom
+          - os: windows-latest
+            sdk: 3.12.0
+            source: local
+            activator: both
+            dart_data_home: custom
+            pub_cache: custom
+          - os: windows-latest
+            sdk: stable
+            source: local
+            activator: both
+            dart_data_home: custom
+            pub_cache: custom
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -117,4 +248,8 @@ jobs:
           sdk: ${{ matrix.sdk }}
       - name: Check ${{ matrix.source }} scope
         shell: bash
+        env:
+          COVERDE_OVERRIDE_DART_DATA_HOME: ${{ matrix.dart_data_home }}
+          COVERDE_OVERRIDE_PUB_CACHE: ${{ matrix.pub_cache }}
+          COVERDE_COPY_DEST: ${{ matrix.copy_dest }}
         run: bash .github/scripts/check_dart_install_scope.sh ${{ matrix.activator }} ${{ matrix.source }}
