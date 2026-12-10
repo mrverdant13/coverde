@@ -1,5 +1,6 @@
 import 'package:coverde/src/execution_scope/cli_execution_scope.dart';
 import 'package:coverde/src/execution_scope/platform_snapshot.dart';
+import 'package:dart_data_home/dart_data_home.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:universal_io/io.dart';
@@ -28,161 +29,71 @@ final class IoExecutionScopeFiles implements ExecutionScopeFiles {
 
 /// The execution scope of [snapshot].
 ///
-/// Recognizes a `dart install` executable and a `dart pub global activate`
-/// snapshot. [files] reads the lockfile and pubspec for that layout.
-/// [pathVariable] and [currentDirectory] resolve a bare or relative install
-/// launcher. [executeCommands] are the programs that perform the execute
-/// check. Every other process is unknown.
+/// A `dart install` executable is [PlatformSnapshot.resolvedExecutable] inside
+/// the real app bundle. A `dart pub global activate` snapshot is
+/// [PlatformSnapshot.script], or one [PlatformSnapshot.executableArguments]
+/// entry when the script is not that file, inside the real pub cache.
+/// [environment] supplies `DART_DATA_HOME` and `PUB_CACHE`. A lock the
+/// corresponding list command would reject resolves as unknown.
 CliExecutionScope resolveCliExecutionScope(
   PlatformSnapshot snapshot, {
   ExecutionScopeFiles files = const IoExecutionScopeFiles(),
-  String? pathVariable,
-  String? currentDirectory,
-  List<String>? executeCommands,
+  Map<String, String>? environment,
 }) {
-  final bundle = _recognized(
-    snapshot,
-    pathVariable: pathVariable ?? Platform.environment['PATH'] ?? '',
-    currentDirectory: currentDirectory,
-    executeCommands: executeCommands,
-  );
+  final resolved = environment ?? Platform.environment;
+  final bundle = _bundleUnderRoot(snapshot.resolvedExecutable, resolved);
   if (bundle != null) return _fromBundle(bundle, files);
-  final global = _pubGlobal(snapshot);
+  final global = _pubGlobal(snapshot, resolved);
   if (global == null) return const UnknownCliExecutionScope();
   return _fromPubGlobal(global, files);
 }
 
-_Bundle? _recognized(
-  PlatformSnapshot snapshot, {
-  required String pathVariable,
-  required String? currentDirectory,
-  required List<String>? executeCommands,
-}) {
-  final bundle = _bundle(snapshot.resolvedExecutable);
-  if (bundle == null) return null;
-  final script = _locationPath(snapshot.script);
-  // Linux reports the AOT library as the script. The launched path stays
-  // install/bin/<name>, including `coverde` from PATH and `./coverde`.
-  final executable = snapshot.executable;
-  final launched = _isInstallLauncher(executable);
-  final path = launched ? executable : script;
-  final name = _plainExecutable(p.basename(path));
-  final launcher = launched || _isInstallLauncher(script) || Platform.isWindows;
-  if (name == bundle.executable && launcher) return bundle;
-  if (_plainExecutable(p.basename(executable)) != bundle.executable) {
-    return null;
-  }
-  final resolved = _resolveInvocation(
-    executable,
-    currentDirectory,
-    pathVariable,
-    executeCommands,
-  );
-  if (resolved == null ||
-      !_isInstallLauncher(resolved) ||
-      !_sameTarget(resolved, snapshot.resolvedExecutable)) {
-    return null;
-  }
-  return bundle;
-}
-
-/// A bare name is the first command a shell would run from [pathVariable].
-/// An empty or relative entry is resolved from [currentDirectory].
-String? _resolveInvocation(
-  String executable,
-  String? currentDirectory,
-  String pathVariable,
-  List<String>? executeCommands,
-) {
-  if (p.isAbsolute(executable)) return null;
-  if (p.split(executable).length > 1) {
-    final base = _baseDirectory(currentDirectory);
-    if (base.isEmpty) return null;
-    return _layoutPath(p.join(base, executable));
-  }
-  final separator = Platform.isWindows ? ';' : ':';
-  for (final directory in pathVariable.split(separator)) {
-    final candidate = _candidate(directory, executable, currentDirectory);
-    if (candidate == null || !_canRun(candidate, executeCommands)) continue;
-    final layout = _layoutPath(candidate);
-    if (layout != null) return layout;
-  }
-  return null;
-}
-
-/// Reads the working directory only when a relative entry needs it.
-String _baseDirectory(String? currentDirectory) {
-  if (currentDirectory != null) return currentDirectory;
+/// `getDartDataHome('install')`, or null when that root cannot be computed.
+String? _installRoot(Map<String, String> environment) {
   try {
-    return Directory.current.path;
-  } on FileSystemException {
-    return '';
-  }
-}
-
-/// An empty or relative [directory] is the current directory.
-///
-/// `..` stays in the path so the filesystem, not lexical normalization,
-/// resolves a symlink parent.
-String? _candidate(
-  String directory,
-  String executable,
-  String? currentDirectory,
-) {
-  if (p.isAbsolute(directory)) return p.join(directory, executable);
-  final base = _baseDirectory(currentDirectory);
-  if (base.isEmpty) return null;
-  return p.join(base, directory, executable);
-}
-
-/// The launcher path after resolving its parent, keeping the file name.
-String? _layoutPath(String path) {
-  final parent = _canonical(p.dirname(path));
-  if (parent == null) return null;
-  return p.join(parent, p.basename(path));
-}
-
-/// Programs that ask whether the current user can execute a file.
-const _defaultExecuteCommands = ['/bin/test', '/usr/bin/test'];
-
-/// A shell skips a directory, a dangling link, and a file it cannot execute.
-///
-/// On macOS and Linux the check is the invoking user's execute access.
-/// A missing checker skips the candidate instead of aborting the command.
-bool _canRun(String path, List<String>? executeCommands) {
-  if (File(path).statSync().type != FileSystemEntityType.file) return false;
-  if (Platform.isWindows && executeCommands == null) return true;
-  return _userCanExecute(path, executeCommands ?? _defaultExecuteCommands);
-}
-
-bool _userCanExecute(String path, List<String> commands) {
-  for (final command in commands) {
-    final code = _executeExitCode(command, path);
-    if (code == null) continue;
-    return Platform.isWindows || code == 0;
-  }
-  return Platform.isWindows;
-}
-
-int? _executeExitCode(String command, String path) {
-  try {
-    return Process.runSync(command, ['-x', path]).exitCode;
-  } on ProcessException {
+    return getDartDataHome('install', environment: environment);
+  } on Object {
     return null;
   }
 }
 
-bool _sameTarget(String launcher, String resolvedExecutable) {
-  final launched = _canonical(launcher);
-  final resolved = _canonical(resolvedExecutable);
-  return launched != null && launched == resolved;
+/// Pub's default cache directory, including a set but empty `PUB_CACHE`.
+String? _pubCacheRoot(Map<String, String> environment) {
+  if (environment.containsKey('PUB_CACHE')) return environment['PUB_CACHE'];
+  if (Platform.isWindows) {
+    final localAppData = environment['LOCALAPPDATA'];
+    if (localAppData == null || localAppData.isEmpty) return null;
+    return p.join(localAppData, 'Pub', 'Cache');
+  }
+  final home = environment['HOME'];
+  if (home == null || home.isEmpty) return null;
+  return p.join(home, '.pub-cache');
 }
 
-String? _canonical(String path) {
+String _identity(String path) {
+  if (path.isEmpty) return path;
   try {
     return p.normalize(File(path).resolveSymbolicLinksSync());
   } on FileSystemException {
-    return null;
+    return p.normalize(path);
+  }
+}
+
+bool _isWithinRoot(String file, String root) {
+  final normalizedRoot = p.normalize(root);
+  if (normalizedRoot.isEmpty) return false;
+  return p.isWithin(normalizedRoot, p.normalize(file));
+}
+
+/// `listDir` skips hidden names and symlinks. A missing fixture path is kept.
+bool _isListedChild(String directory) {
+  if (p.basename(directory).startsWith('.')) return false;
+  try {
+    final type = FileSystemEntity.typeSync(directory, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return true;
+    return type == FileSystemEntityType.directory;
+  } on FileSystemException {
+    return false;
   }
 }
 
@@ -200,13 +111,6 @@ String? _filePath(Uri uri) {
   if (uri.hasQuery || uri.hasFragment) return null;
   if (!Platform.isWindows && uri.host.isNotEmpty) return null;
   return uri.toFilePath();
-}
-
-bool _isInstallLauncher(String script) {
-  final segments = _segments(script);
-  if (segments.length < 3) return false;
-  return segments[segments.length - 2] == 'bin' &&
-      segments[segments.length - 3] == 'install';
 }
 
 String _plainExecutable(String name) {
@@ -232,6 +136,17 @@ final class _Bundle {
   final String executable;
   final String lockDirectory;
   final _Marker marker;
+}
+
+_Bundle? _bundleUnderRoot(String filePath, Map<String, String> environment) {
+  final root = _installRoot(environment);
+  if (root == null) return null;
+  if (_isWithinRoot(filePath, root)) return _bundle(p.normalize(filePath));
+  final identity = _identity(filePath);
+  if (identity == p.normalize(filePath)) return null;
+  final canonicalRoot = _identity(root);
+  if (!_isWithinRoot(identity, canonicalRoot)) return null;
+  return _bundle(identity);
 }
 
 _Bundle? _bundle(String filePath) {
@@ -279,23 +194,12 @@ _Bundle? _bundleAt(List<String> segments, int index, String executable) {
   );
 }
 
-DartInstallCliExecutionScope _fromBundle(
-  _Bundle bundle,
-  ExecutionScopeFiles files,
-) {
-  final entry = _directMain(
+CliExecutionScope _fromBundle(_Bundle bundle, ExecutionScopeFiles files) {
+  final entry = _singleDirectMain(
     _yamlMap(files.read(p.join(bundle.lockDirectory, 'pubspec.lock'))),
-    bundle.package,
   );
   final name = bundle.package;
-  if (entry == null) {
-    return _scope(
-      bundle.marker,
-      name: name,
-      version: _pubspecVersion(bundle.lockDirectory, files, bundle.package),
-      description: null,
-    );
-  }
+  if (entry == null) return const UnknownCliExecutionScope();
   final version = _parseVersion(entry['version']);
   if (!_sourceAgrees(bundle.marker, entry['source'])) {
     return DartInstallCliExecutionScope.mismatched(
@@ -343,91 +247,81 @@ DartInstallCliExecutionScope _scope(
 ///
 /// The shell or batch stub is not this process. `dart pub global run` keeps
 /// the source entry point, so it stays unknown.
-_PubGlobal? _pubGlobal(PlatformSnapshot snapshot) {
+_CachedPubGlobal? _pubGlobal(
+  PlatformSnapshot snapshot,
+  Map<String, String> environment,
+) {
   final script = _locationPath(snapshot.script);
-  if (script.isEmpty) return null;
-  return _cachedGlobal(script) ?? _pathGlobal(script);
+  if (_parseCached(script) != null) {
+    return _cachedGlobal(script, environment);
+  }
+  for (final argument in snapshot.executableArguments) {
+    final found = _cachedGlobal(argument, environment);
+    if (found != null) return found;
+  }
+  return null;
 }
 
-/// `global_packages/<package>/bin/<snapshot>` for hosted and git.
-_CachedPubGlobal? _cachedGlobal(String script) {
-  final segments = _segments(script);
+/// `global_packages/<package>/bin/<snapshot>` under the real pub cache.
+_CachedPubGlobal? _cachedGlobal(
+  String filePath,
+  Map<String, String> environment,
+) {
+  final cache = _pubCacheRoot(environment);
+  if (cache == null) return null;
+  final parsed = _parseCached(p.normalize(filePath));
+  if (parsed != null) {
+    final packageDir = p.join(cache, 'global_packages', parsed.package);
+    if (_isWithinRoot(filePath, packageDir) &&
+        _isListedChild(parsed.lockDirectory)) {
+      return parsed;
+    }
+  }
+  final identity = _identity(filePath);
+  if (identity == p.normalize(filePath)) return null;
+  final canonical = _parseCached(identity);
+  if (canonical == null) return null;
+  final packageDir = p.join(
+    _identity(cache),
+    'global_packages',
+    canonical.package,
+  );
+  if (!_isWithinRoot(identity, packageDir)) return null;
+  if (!_isListedChild(canonical.lockDirectory)) return null;
+  return canonical;
+}
+
+_CachedPubGlobal? _parseCached(String filePath) {
+  final segments = _segments(filePath);
   if (segments.length < 4 ||
       segments[segments.length - 2] != 'bin' ||
       segments[segments.length - 4] != 'global_packages') {
     return null;
   }
+  final package = segments[segments.length - 3];
+  if (package.startsWith('.')) return null;
   return _CachedPubGlobal(
-    package: segments[segments.length - 3],
+    package: package,
     lockDirectory: p.joinAll(segments.sublist(0, segments.length - 2)),
   );
 }
 
-/// `<package>/.dart_tool/pub|dartdev/bin/<package>/<snapshot>`.
-_PathPubGlobal? _pathGlobal(String script) {
-  final segments = _segments(script);
-  final tool = segments.length < 6 ? '' : segments[segments.length - 4];
-  if (segments.length < 6 ||
-      segments[segments.length - 3] != 'bin' ||
-      (tool != 'pub' && tool != 'dartdev') ||
-      segments[segments.length - 5] != '.dart_tool') {
-    return null;
-  }
-  return _PathPubGlobal(
-    package: segments[segments.length - 2],
-    packageRoot: p.joinAll(segments.sublist(0, segments.length - 5)),
-  );
-}
-
-sealed class _PubGlobal {
-  const _PubGlobal(this.package);
+final class _CachedPubGlobal {
+  const _CachedPubGlobal({required this.package, required this.lockDirectory});
 
   final String package;
-}
-
-final class _CachedPubGlobal extends _PubGlobal {
-  const _CachedPubGlobal({required String package, required this.lockDirectory})
-    : super(package);
-
   final String lockDirectory;
 }
 
-final class _PathPubGlobal extends _PubGlobal {
-  const _PathPubGlobal({required String package, required this.packageRoot})
-    : super(package);
-
-  final String packageRoot;
-}
-
-DartPubGlobalActivateCliExecutionScope _fromPubGlobal(
-  _PubGlobal global,
-  ExecutionScopeFiles files,
-) {
-  return switch (global) {
-    _CachedPubGlobal() => _fromCached(global, files),
-    _PathPubGlobal() => PathDartPubGlobalActivateCliExecutionScope(
-      name: global.package,
-      version: _pubspecVersion(global.packageRoot, files, global.package),
-      path: global.packageRoot,
-      relative: false,
-    ),
-  };
-}
-
-DartPubGlobalActivateCliExecutionScope _fromCached(
+CliExecutionScope _fromPubGlobal(
   _CachedPubGlobal global,
   ExecutionScopeFiles files,
 ) {
-  final entry = _directMain(
+  final entry = _packageEntry(
     _yamlMap(files.read(p.join(global.lockDirectory, 'pubspec.lock'))),
     global.package,
   );
-  if (entry == null) {
-    return DartPubGlobalActivateCliExecutionScope.omitted(
-      name: global.package,
-      version: null,
-    );
-  }
+  if (entry == null) return const UnknownCliExecutionScope();
   final version = _parseVersion(entry['version']);
   final description = _yamlMapValue(entry['description']);
   return switch (entry['source']) {
@@ -443,11 +337,37 @@ DartPubGlobalActivateCliExecutionScope _fromCached(
       resolvedRef: _string(description, 'resolved-ref'),
       path: _string(description, 'path'),
     ),
+    'path' => _pathScope(
+      name: global.package,
+      version: version,
+      description: description,
+    ),
     _ => DartPubGlobalActivateCliExecutionScope.omitted(
       name: global.package,
       version: version,
     ),
   };
+}
+
+CliExecutionScope _pathScope({
+  required String name,
+  required Version? version,
+  required YamlMap? description,
+}) {
+  final path = _string(description, 'path');
+  final relative = _bool(description, 'relative');
+  if (path == null || relative == null) {
+    return DartPubGlobalActivateCliExecutionScope.omitted(
+      name: name,
+      version: version,
+    );
+  }
+  return PathDartPubGlobalActivateCliExecutionScope(
+    name: name,
+    version: version,
+    path: path,
+    relative: relative,
+  );
 }
 
 bool _sourceAgrees(_Marker marker, Object? source) {
@@ -472,23 +392,26 @@ bool? _bool(YamlMap? map, String key) {
   return null;
 }
 
-Version? _pubspecVersion(
-  String directory,
-  ExecutionScopeFiles files,
-  String package,
-) {
-  final doc = _yamlMap(files.read(p.join(directory, 'pubspec.yaml')));
-  if (doc?['name'] != package) return null;
-  return _parseVersion(doc?['version']);
+/// The single `direct main` entry `dart installed` reads, or null.
+YamlMap? _singleDirectMain(YamlMap? doc) {
+  if (doc == null) return null;
+  final packages = doc['packages'];
+  if (packages is! YamlMap) return null;
+  final mains = [
+    for (final value in packages.values)
+      if (value is YamlMap && value['dependency'] == 'direct main') value,
+  ];
+  if (mains.length != 1) return null;
+  return mains.single;
 }
 
-YamlMap? _directMain(YamlMap? doc, String package) {
+/// The `packages[<name>]` entry `dart pub global list` reads, or null.
+YamlMap? _packageEntry(YamlMap? doc, String package) {
   if (doc == null) return null;
   final packages = doc['packages'];
   if (packages is! YamlMap) return null;
   final entry = packages[package];
   if (entry is! YamlMap) return null;
-  if (entry['dependency'] != 'direct main') return null;
   return entry;
 }
 

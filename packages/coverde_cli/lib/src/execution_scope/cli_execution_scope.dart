@@ -137,9 +137,8 @@ final class _MismatchedDartInstallCliExecutionScope
 
 /// Started from a `dart pub global activate` snapshot.
 ///
-/// Hosted and git read the lockfile in `global_packages`. A path snapshot
-/// reads the package pubspec. A lockfile with neither hosted nor git source
-/// keeps the scope and omits the source.
+/// Hosted, git, and path read the lockfile in `global_packages`. A lockfile
+/// with another source keeps the scope and omits the source.
 sealed class DartPubGlobalActivateCliExecutionScope extends CliExecutionScope {
   /// Creates a pub global scope.
   const DartPubGlobalActivateCliExecutionScope({
@@ -238,7 +237,7 @@ final class PathDartPubGlobalActivateCliExecutionScope
     required this.relative,
   });
 
-  /// The package directory that contains the snapshot.
+  /// The directory the lockfile records.
   final String path;
 
   /// Path activation is recorded after the directory is absolute.
