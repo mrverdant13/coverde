@@ -161,7 +161,8 @@ _Bundle? _bundleUnderRoot(String filePath, Map<String, String> environment) {
   return _bundleInRoot(identity, canonicalRoot);
 }
 
-/// `isWithin` absolutizes the relative path when the other is absolute.
+/// `isWithin` makes a relative path absolute when the other path is
+/// absolute.
 ///
 /// The split has to use that same pair. A relative root otherwise never
 /// shares the absolute file's prefix.
