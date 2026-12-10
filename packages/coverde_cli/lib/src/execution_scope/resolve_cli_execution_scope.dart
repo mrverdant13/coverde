@@ -20,6 +20,10 @@ final class IoExecutionScopeFiles implements ExecutionScopeFiles {
   @override
   String? read(String path) {
     try {
+      // `stat` classifies a named pipe without opening it. Opening a pipe
+      // that has no writer blocks, which would stall the command.
+      final type = FileSystemEntity.typeSync(path);
+      if (type != FileSystemEntityType.file) return null;
       return File(path).readAsStringSync();
     } on FileSystemException {
       return null;
@@ -77,6 +81,13 @@ String _identity(String path) {
   } on FileSystemException {
     return p.normalize(path);
   }
+}
+
+/// The snapshot path is inside [packageDir], but its target is not.
+bool _leavesPackage(String filePath, String packageDir) {
+  final identity = _identity(filePath);
+  if (identity == p.normalize(filePath)) return false;
+  return !_isWithinRoot(identity, _identity(packageDir));
 }
 
 bool _isWithinRoot(String file, String root) {
@@ -141,28 +152,31 @@ final class _Bundle {
 _Bundle? _bundleUnderRoot(String filePath, Map<String, String> environment) {
   final root = _installRoot(environment);
   if (root == null) return null;
-  if (_isWithinRoot(filePath, root)) return _bundle(p.normalize(filePath));
+  final normalized = p.normalize(filePath);
+  if (_isWithinRoot(normalized, root)) return _bundleInRoot(normalized, root);
+  // The executable can already be canonical while the data home is a link.
   final identity = _identity(filePath);
-  if (identity == p.normalize(filePath)) return null;
   final canonicalRoot = _identity(root);
   if (!_isWithinRoot(identity, canonicalRoot)) return null;
-  return _bundle(identity);
+  return _bundleInRoot(identity, canonicalRoot);
 }
 
-_Bundle? _bundle(String filePath) {
+/// [root] is the `install` directory. Parsing starts at its `app-bundles`
+/// child, so an earlier `app-bundles` segment inside the data home is not
+/// the bundle. A git ref may still contain slashes after that child.
+_Bundle? _bundleInRoot(String filePath, String root) {
+  final rootSegments = _segments(p.normalize(root));
   final segments = _segments(filePath);
-  if (segments.length < 6 ||
+  final index = rootSegments.length;
+  if (segments.length < index + 6 ||
       segments[segments.length - 2] != 'bin' ||
       segments[segments.length - 3] != 'bundle') {
     return null;
   }
-  final executable = _plainExecutable(segments.last);
-  for (var index = 1; index < segments.length - 5; index++) {
-    if (segments[index - 1] != 'install') continue;
-    final bundle = _bundleAt(segments, index, executable);
-    if (bundle != null) return bundle;
+  for (var i = 0; i < rootSegments.length; i++) {
+    if (segments[i] != rootSegments[i]) return null;
   }
-  return null;
+  return _bundleAt(segments, index, _plainExecutable(segments.last));
 }
 
 /// [index] points at the `app-bundles` segment under `install`.
@@ -274,11 +288,11 @@ _CachedPubGlobal? _cachedGlobal(
     final packageDir = p.join(cache, 'global_packages', parsed.package);
     if (_isWithinRoot(filePath, packageDir) &&
         _isListedChild(parsed.lockDirectory)) {
+      if (_leavesPackage(filePath, packageDir)) return null;
       return parsed;
     }
   }
   final identity = _identity(filePath);
-  if (identity == p.normalize(filePath)) return null;
   final canonical = _parseCached(identity);
   if (canonical == null) return null;
   final packageDir = p.join(
@@ -323,6 +337,8 @@ CliExecutionScope _fromPubGlobal(
   );
   if (entry == null) return const UnknownCliExecutionScope();
   final version = _parseVersion(entry['version']);
+  // `LockFile.load` parses the version and `list` does not catch that failure.
+  if (version == null) return const UnknownCliExecutionScope();
   final description = _yamlMapValue(entry['description']);
   return switch (entry['source']) {
     'hosted' => HostedDartPubGlobalActivateCliExecutionScope(

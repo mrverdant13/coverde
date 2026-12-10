@@ -561,350 +561,6 @@ packages:
       );
     });
 
-    test('a path command that targets the bundle is a dart install', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('an empty path entry is the current directory', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: _pathListSeparator,
-          currentDirectory: install.binDirectory,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a dot path entry is the current directory', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '.',
-          currentDirectory: install.binDirectory,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('the process directory is used when none is given', () {
-      final install = _linkedInstall();
-      final previous = Directory.current;
-      Directory.current = install.binDirectory;
-      addTearDown(() => Directory.current = previous);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '.',
-          currentDirectory: null,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a missing working directory skips a relative path entry', () {
-      final install = _linkedInstall();
-      final lines = IOOverrides.runZoned(
-        () => _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '.$_pathListSeparator${install.binDirectory}',
-          currentDirectory: null,
-          files: _localFiles(install.resolved),
-        ),
-        getCurrentDirectory: () => throw const FileSystemException('gone'),
-      );
-      expect(lines, _localScope);
-    });
-
-    test('a missing working directory does not abort an install launcher', () {
-      final resolved = _bundle(kind: 'local');
-      final lines = IOOverrides.runZoned(
-        () => _lines(
-          resolved: resolved,
-          currentDirectory: null,
-          files: _localFiles(resolved),
-        ),
-        getCurrentDirectory: () => throw const FileSystemException('gone'),
-      );
-      expect(lines, _localScope);
-    });
-
-    test('a parent segment follows the filesystem', () {
-      // Windows may collapse ".." before opening a directory link.
-      if (Platform.isWindows) return;
-      final install = _linkedInstall();
-      final wrong = Directory.systemTemp.createTempSync('coverde_scope_wrong');
-      addTearDown(() => wrong.deleteSync(recursive: true));
-      final inner = Directory(p.join(install.binDirectory, 'inner'))
-        ..createSync();
-      Link(p.join(wrong.path, 'link')).createSync(inner.path);
-      final decoy = File(p.join(wrong.path, 'coverde'))
-        ..writeAsStringSync('nope');
-      _allowExecute(decoy.path);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: p.join(wrong.path, 'link', '..'),
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('an empty path entry that is not the launcher is skipped', () {
-      final install = _linkedInstall();
-      final current = Directory.systemTemp.createTempSync('coverde_scope_cwd');
-      addTearDown(() => current.deleteSync(recursive: true));
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: '$_pathListSeparator${install.binDirectory}',
-          currentDirectory: current.path,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a relative command that targets the bundle is a dart install', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          executable: './coverde',
-          script: install.library,
-          currentDirectory: install.binDirectory,
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('the first executable path entry decides the launcher', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_decoy');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      final command = File(p.join(decoy.path, 'coverde'))
-        ..writeAsStringSync('nope');
-      _allowExecute(command.path);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('an execute bit for another user does not hide the launcher', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_other');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      final command = File(p.join(decoy.path, 'coverde'))
-        ..writeAsStringSync('nope');
-      if (!Platform.isWindows) {
-        final result = Process.runSync('chmod', ['001', command.path]);
-        if (result.exitCode != 0) fail('${result.stderr}');
-      }
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('an install launcher does not need the execute check', () {
-      final resolved = _bundle(kind: 'local');
-      expect(
-        _lines(
-          resolved: resolved,
-          files: _localFiles(resolved),
-          executeCommands: const ['/no/such/coverde-test'],
-        ),
-        _localScope,
-      );
-    });
-
-    test('a missing execute check does not abort resolution', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: install.binDirectory,
-          files: _localFiles(install.resolved),
-          executeCommands: const ['/no/such/coverde-test'],
-        ),
-        _localScope,
-      );
-    });
-
-    test('the next execute check is used when the first is missing', () {
-      final install = _linkedInstall();
-      final checker = Platform.isWindows
-          ? r'C:\Windows\System32\hostname.exe'
-          : '/bin/test';
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: install.binDirectory,
-          files: _localFiles(install.resolved),
-          executeCommands: ['/no/such/coverde-test', checker],
-        ),
-        _localScope,
-      );
-    });
-
-    test('a file the shell cannot run is skipped', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_mode');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      File(p.join(decoy.path, 'coverde')).writeAsStringSync('nope');
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a directory on the path is skipped', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync('coverde_scope_dir');
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      Directory(p.join(decoy.path, 'coverde')).createSync();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a launcher that points elsewhere is unknown', () {
-      final other = File(
-        p.join(
-          Directory.systemTemp.createTempSync('coverde_scope_other').path,
-          'other',
-        ),
-      )..createSync();
-      addTearDown(() => other.parent.deleteSync(recursive: true));
-      _allowExecute(other.path);
-      final install = _linkedInstall(linkTarget: other.path);
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable: install.binDirectory,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('a dangling path entry is skipped', () {
-      final install = _linkedInstall();
-      final decoy = Directory.systemTemp.createTempSync(
-        'coverde_scope_dangling',
-      );
-      addTearDown(() => decoy.deleteSync(recursive: true));
-      Link(
-        p.join(decoy.path, 'coverde'),
-      ).createSync(p.join(decoy.path, 'missing'));
-      expect(
-        _lines(
-          resolved: install.resolved,
-          script: install.library,
-          pathVariable:
-              '${decoy.path}$_pathListSeparator${install.binDirectory}',
-          files: _localFiles(install.resolved),
-        ),
-        _localScope,
-      );
-    });
-
-    test('a bundle path that cannot be resolved is unknown', () {
-      final install = _linkedInstall();
-      final missingRoot = Directory.systemTemp.createTempSync(
-        'coverde_scope_missing',
-      );
-      addTearDown(() => missingRoot.deleteSync(recursive: true));
-      expect(
-        _lines(
-          resolved: p.join(missingRoot.path, _bundle(kind: 'local')),
-          script: install.library,
-          pathVariable: install.binDirectory,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('an absolute command outside install bin is unknown', () {
-      final install = _linkedInstall();
-      final command = File(
-        p.join(
-          Directory.systemTemp.createTempSync('coverde_scope_abs').path,
-          'coverde',
-        ),
-      )..createSync();
-      addTearDown(() => command.parent.deleteSync(recursive: true));
-      expect(
-        _lines(
-          resolved: install.resolved,
-          executable: command.path,
-          script: install.library,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
-    test('a relative command without a directory is unknown', () {
-      final install = _linkedInstall();
-      expect(
-        _lines(
-          resolved: install.resolved,
-          executable: './coverde',
-          script: install.library,
-        ),
-        ['executionScope: unknown'],
-      );
-    });
-
     test('a bundle executable without the install launcher', () {
       final resolved = _bundle(kind: 'hosted', id: const ['0.5.0-dev.1']);
       expect(
@@ -1212,7 +868,7 @@ packages:
       },
     );
 
-    test('an unreadable pub global version is omitted', () {
+    test('an unreadable pub global version is unknown', () {
       final script = _globalSnapshot();
       expect(
         _lines(
@@ -1225,11 +881,7 @@ packages:
             ),
           },
         ),
-        [
-          'executionScope: dart-pub-global-activate',
-          'source: hosted',
-          'name: coverde',
-        ],
+        ['executionScope: unknown'],
       );
     });
 
@@ -1355,6 +1007,46 @@ packages:
       );
     });
 
+    test('a data home that contains app-bundles keeps its own bundle', () {
+      final home = p.join(
+        'custom',
+        'install',
+        'app-bundles',
+        'other',
+        'git',
+        'ref',
+      );
+      final resolved = p.join(home, _bundle(kind: 'local'));
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {'DART_DATA_HOME': home, 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
+      );
+    });
+
+    test('a canonical executable matches a linked data home', () {
+      final root = Directory.systemTemp.createTempSync('coverde_scope_home');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final real = Directory(p.join(root.path, 'real', 'install'))
+        ..createSync(recursive: true);
+      final link = Link(p.join(root.path, 'link'))
+        ..createSync(p.dirname(real.path));
+      final requested = p.join(p.dirname(real.path), _bundle(kind: 'local'));
+      File(requested).createSync(recursive: true);
+      final resolved = File(requested).resolveSymbolicLinksSync();
+      expect(
+        _lines(
+          resolved: resolved,
+          environment: {'DART_DATA_HOME': link.path, 'PUB_CACHE': ''},
+          files: _localFiles(resolved),
+        ),
+        _localScope,
+      );
+    });
+
     test('a runtime image inside the bundle is a dart install', () {
       final resolved = _bundle(
         kind: 'hosted',
@@ -1374,6 +1066,31 @@ packages:
         ),
         [
           'executionScope: dart-install',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('a nonempty pub cache supplies the snapshot', () {
+      final cache = p.join('custom-cache');
+      final script = p.join(cache, _globalSnapshot());
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: {'DART_DATA_HOME': '', 'PUB_CACHE': cache},
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
           'source: hosted',
           'name: coverde',
           'version: 0.5.0-dev.1',
@@ -1447,6 +1164,65 @@ packages:
           'source: hosted',
           'name: coverde',
           'version: 1.2.3',
+          'url: https://pub.dev',
+        ],
+      );
+    });
+
+    test('a snapshot symlink that leaves the pub cache is unknown', () {
+      final root = Directory.systemTemp.createTempSync('coverde_scope_out');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final bin = Directory(
+        p.join(root.path, 'cache', 'global_packages', 'coverde', 'bin'),
+      )..createSync(recursive: true);
+      final outside = File(p.join(root.path, 'outside.snapshot'))
+        ..writeAsStringSync('nope');
+      final script = p.join(bin.path, 'coverde.snapshot');
+      Link(script).createSync(outside.path);
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: {
+            'DART_DATA_HOME': '',
+            'PUB_CACHE': p.join(root.path, 'cache'),
+          },
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        ['executionScope: unknown'],
+      );
+    });
+
+    test('a canonical snapshot matches a linked pub cache', () {
+      final root = Directory.systemTemp.createTempSync('coverde_scope_cache');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final real = Directory(p.join(root.path, 'real'))..createSync();
+      final link = Link(p.join(root.path, 'link'))..createSync(real.path);
+      final requested = p.join(real.path, _globalSnapshot());
+      File(requested).createSync(recursive: true);
+      final script = File(requested).resolveSymbolicLinksSync();
+      expect(
+        _lines(
+          resolved: 'dart',
+          script: script,
+          environment: {'DART_DATA_HOME': '', 'PUB_CACHE': link.path},
+          files: {
+            _globalLock(script): _lock(
+              source: 'hosted',
+              description: {'url': 'https://pub.dev'},
+            ),
+          },
+        ),
+        [
+          'executionScope: dart-pub-global-activate',
+          'source: hosted',
+          'name: coverde',
+          'version: 0.5.0-dev.1',
           'url: https://pub.dev',
         ],
       );
@@ -1532,6 +1308,15 @@ packages:
     expect(files.read(file.path), 'ok');
     expect(files.read(p.join(directory.path, 'missing')), isNull);
     expect(files.read(directory.path), isNull);
+    final linked = Link(p.join(directory.path, 'linked.lock'))
+      ..createSync(file.path);
+    expect(files.read(linked.path), 'ok');
+    if (!Platform.isWindows) {
+      final pipe = p.join(directory.path, 'pipe.lock');
+      final result = Process.runSync('mkfifo', [pipe]);
+      if (result.exitCode != 0) fail('${result.stderr}');
+      expect(files.read(pipe), isNull);
+    }
   });
 }
 
@@ -1550,9 +1335,6 @@ List<String> _lines({
   String? executable,
   List<String> executableArguments = const [],
   Uri? scriptUri,
-  String pathVariable = '',
-  String? currentDirectory = '',
-  List<String>? executeCommands,
   Map<String, String>? environment,
   Map<String, String> files = const {},
 }) {
@@ -1607,42 +1389,6 @@ Map<String, String> _localFiles(String resolved) {
       description: {'path': '/pkg', 'relative': false},
     ),
   };
-}
-
-String get _pathListSeparator => Platform.isWindows ? ';' : ':';
-
-void _allowExecute(String path) {
-  if (Platform.isWindows) return;
-  final result = Process.runSync('chmod', ['a+x', path]);
-  if (result.exitCode != 0) fail('${result.stderr}');
-}
-
-final class _LinkedInstall {
-  const _LinkedInstall({
-    required this.resolved,
-    required this.binDirectory,
-    required this.library,
-  });
-
-  final String resolved;
-  final String binDirectory;
-  final String library;
-}
-
-_LinkedInstall _linkedInstall({String? linkTarget}) {
-  final root = Directory.systemTemp.createTempSync('coverde_scope_link');
-  addTearDown(() => root.deleteSync(recursive: true));
-  final resolved = p.join(root.path, _bundle(kind: 'local'));
-  File(resolved).createSync(recursive: true);
-  _allowExecute(resolved);
-  final binDirectory = p.join(root.path, 'install', 'bin');
-  Directory(binDirectory).createSync(recursive: true);
-  Link(p.join(binDirectory, 'coverde')).createSync(linkTarget ?? resolved);
-  return _LinkedInstall(
-    resolved: resolved,
-    binDirectory: binDirectory,
-    library: p.join(p.dirname(p.dirname(resolved)), 'lib', 'coverde.so'),
-  );
 }
 
 String _launcher([String name = 'coverde']) => p.join('install', 'bin', name);

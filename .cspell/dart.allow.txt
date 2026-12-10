@@ -15,6 +15,7 @@ fnf
 fnh
 forloop
 linkifies
+LOCALAPPDATA
 Menlo
 mocktail
 pana
