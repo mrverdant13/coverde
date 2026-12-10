@@ -1,17 +1,32 @@
 #!/usr/bin/env bash
 # Install this repo and require the verbose scope lines.
 #
-# Usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source [decoy|relocate]
+# Usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
 # and 3.11 keep that ref as several directory segments for dart install.
 # Hosted installs the coverde package published on pub.dev.
 # Pub global path is checked on Dart 3.10, which still snapshots that source.
+#
+# Optional environment:
+#   COVERDE_OVERRIDE_DART_DATA_HOME  plant a decoy at the default data home,
+#                                    then install under a custom DART_DATA_HOME
+#   COVERDE_OVERRIDE_PUB_CACHE       plant a decoy at the default pub cache,
+#                                    then activate under a custom PUB_CACHE
+#   COVERDE_COPY_DEST                copy the native bundle executable to
+#                                    $work/<dest> and require an unknown scope
+# A non-empty value selects that behavior. The value is not the filesystem path.
 set -euo pipefail
 
-activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source [decoy|relocate]}"
-source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source [decoy|relocate]}"
-extra="${3:-}"
+activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source}"
+source_kind="${2:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source}"
+override_data_home="${COVERDE_OVERRIDE_DART_DATA_HOME:-}"
+override_pub_cache="${COVERDE_OVERRIDE_PUB_CACHE:-}"
+copy_dest="${COVERDE_COPY_DEST:-}"
+if [[ -n "$copy_dest" && ! "$copy_dest" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "copy destination must be one path segment: $copy_dest" >&2
+  exit 2
+fi
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 # A lock `dart installed` would reject. The version cannot collide with a
@@ -67,10 +82,10 @@ plant_pub_cache_decoy() {
 
 # Keep the install out of the real Dart data home.
 # A decoy is planted at the default root before this override is exported.
-if [[ "$extra" == decoy && "$activator" == install ]]; then
+if [[ -n "$override_data_home" ]]; then
   plant_install_decoy
 fi
-if [[ "$extra" == decoy && "$activator" == dart-pub-global-activate ]]; then
+if [[ -n "$override_pub_cache" ]]; then
   plant_pub_cache_decoy
 fi
 if command -v cygpath >/dev/null 2>&1; then
@@ -266,8 +281,8 @@ check_invocation() {
     return
   fi
   require "name: coverde"
-  if [[ "$extra" == decoy ]] && printf '%s\n' "$output" | grep -F -x -q \
-    "version: $decoy_version"; then
+  if [[ -n "$override_data_home" || -n "$override_pub_cache" ]] && \
+    printf '%s\n' "$output" | grep -F -x -q "version: $decoy_version"; then
     echo "decoy version was reported" >&2
     exit 1
   fi
@@ -323,7 +338,8 @@ check_invocation() {
 # The copied file is the bundle executable, outside the install root.
 # Its sibling lib directory is copied so a Linux runtime image can start.
 copy_native_executable() {
-  local source="$installed" dest_dir="$work/unrelated/bin" src_lib
+  local source="$installed" dest_root="$work/$copy_dest" dest_dir src_lib
+  dest_dir="$dest_root/bin"
   mkdir -p "$dest_dir"
   if command -v cygpath >/dev/null 2>&1; then
     source="$(
@@ -345,7 +361,7 @@ copy_native_executable() {
   fi
   src_lib="$(dirname "$(dirname "$source")")/lib"
   if [[ -d "$src_lib" ]]; then
-    cp -a "$src_lib" "$work/unrelated/lib"
+    cp -a "$src_lib" "$dest_root/lib"
   fi
 }
 
@@ -412,7 +428,7 @@ check_invocation "$installed"
 PATH="$bin_dir:$PATH" check_invocation "$launcher_file"
 (cd "$bin_dir" && check_invocation "./$launcher_file")
 
-if [[ "$extra" == relocate ]]; then
+if [[ -n "$copy_dest" ]]; then
   copy_native_executable
   activator=install
   if ! output="$(
