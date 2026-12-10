@@ -118,3 +118,40 @@ jobs:
       - name: Check ${{ matrix.source }} scope
         shell: bash
         run: bash .github/scripts/check_dart_install_scope.sh ${{ matrix.activator }} ${{ matrix.source }}
+
+  registry-cases:
+    name: ${{ matrix.case }} (${{ matrix.sdk }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sdk: ['3.10.0', '3.12.0', stable]
+        case: [decoy-install, decoy-pub-global, relocate, both]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Install dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - name: Check ${{ matrix.case }}
+        shell: bash
+        run: |
+          case "${{ matrix.case }}" in
+            decoy-install)
+              bash .github/scripts/check_dart_install_scope.sh \
+                install local decoy
+              ;;
+            decoy-pub-global)
+              bash .github/scripts/check_dart_install_scope.sh \
+                dart-pub-global-activate hosted decoy
+              ;;
+            relocate)
+              bash .github/scripts/check_dart_install_scope.sh \
+                install local relocate
+              ;;
+            both)
+              bash .github/scripts/check_dart_install_scope.sh both hosted
+              ;;
+          esac
