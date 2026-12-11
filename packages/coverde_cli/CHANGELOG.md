@@ -1,3 +1,7 @@
+## 0.5.0-dev.3
+
+ - **BREAKING FEAT**: prompt updates from the hosted execution scope ([#447](https://github.com/mrverdant13/coverde/issues/447)). ([e2ce819e](https://github.com/mrverdant13/coverde/commit/e2ce819eeccba9f7fc234b8b6ea5244d9783f83a))
+
 ## 0.5.0-dev.2
 
  - **FEAT**: log an unknown CLI execution scope ([#437](https://github.com/mrverdant13/coverde/issues/437)). ([f72f8f2c](https://github.com/mrverdant13/coverde/commit/f72f8f2c4f2cf164097d82921afa3235f2e1922d))
