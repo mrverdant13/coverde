@@ -4,6 +4,9 @@ concurrency:
   cancel-in-progress: true
   group: ${{ github.workflow }}-${{ github.ref }}
 
+# Dispatch from a branch to install the latest stable hosted package.
+# Dispatch from a coverde-v<version> tag to install that published version.
+# The workflow file comes from the selected ref.
 on:
   workflow_dispatch: {}
 
