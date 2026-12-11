@@ -188,11 +188,14 @@ class PackageVersionManager {
   ({Version version, String directory})? _hostSdk() {
     final directory = sdkDirectoryPath;
     if (directory == null || directory.isEmpty) return null;
-    final file = File(p.join(directory, 'version'));
+    final versionPath = p.join(directory, 'version');
     final String raw;
     try {
-      if (!file.existsSync()) return null;
-      raw = file.readAsStringSync();
+      // A named pipe reports as existing, and reading it waits for a writer.
+      if (FileSystemEntity.typeSync(versionPath) != FileSystemEntityType.file) {
+        return null;
+      }
+      raw = File(versionPath).readAsStringSync();
     } on FileSystemException {
       return null;
     }
@@ -382,7 +385,12 @@ String _updateBox({
   final styledCommandMessage = buildCommandMessage(styledCommand);
   final unstyledCommandMessage = buildCommandMessage(command);
   final boxLength =
-      [unstyledUpdateMessage.length, unstyledCommandMessage.length].max + 4;
+      [
+        unstyledUpdateMessage.length,
+        unstyledVersionsMessage.length,
+        unstyledCommandMessage.length,
+      ].max +
+      4;
 
   String addPadding(String unstyled, String styled) {
     final totalPadding = boxLength - unstyled.length;

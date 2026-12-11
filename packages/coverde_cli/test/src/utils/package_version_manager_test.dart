@@ -380,6 +380,23 @@ void main() {
         verifyNever(() => httpClient.get(any()));
       });
 
+      test('skips when the SDK version file cannot be read', () async {
+        when(
+          () => dependencies.sdkDirectoryPath,
+        ).thenReturn(_sdkDirectory(version: '3.6.0'));
+
+        await IOOverrides.runZoned(
+          () => packageVersionManager.promptUpdate(_pubGlobal('1.0.0')),
+          fseGetTypeSync: (_, _) =>
+              throw const FileSystemException('unreadable'),
+        );
+
+        verify(
+          () => logger.detail('The Dart SDK version could not be resolved.'),
+        ).called(1);
+        verifyNever(() => httpClient.get(any()));
+      });
+
       test('prompts a pub global install with the greatest compatible '
           'stable release', () async {
         final sdk = _sdkDirectory(version: '3.6.0');
@@ -390,6 +407,7 @@ void main() {
           _release('1.4.0', '>=4.0.0 <5.0.0'),
           _release('1.5.0', '>=3.0.0 <4.0.0', retracted: true),
           _release('1.2.0', '>=3.0.0 <4.0.0'),
+          _release('1.1.0', '>=3.0.0 <4.0.0'),
         ]);
 
         await packageVersionManager.promptUpdate(
@@ -452,6 +470,26 @@ void main() {
           ).called(1);
         },
       );
+
+      test('sizes the update box to a long installed version', () async {
+        final current = Version.parse('1.0.0+${'0' * 80}');
+        when(
+          () => dependencies.sdkDirectoryPath,
+        ).thenReturn(_sdkDirectory(version: '3.6.0'));
+        _stubVersions(httpClient, [_release('1.1.0', '>=3.0.0 <4.0.0')]);
+
+        await packageVersionManager.promptUpdate(
+          HostedDartPubGlobalActivateCliExecutionScope(
+            name: 'coverde',
+            version: current,
+            url: 'https://pub.dev',
+          ),
+        );
+
+        final versions = '$current \u2192 1.1.0';
+        final border = '┏${'━' * (versions.length + 4)}┓';
+        verify(() => logger.write(any(that: contains(border)))).called(1);
+      });
 
       test('offers a prerelease install the greatest newer release', () async {
         when(
