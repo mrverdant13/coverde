@@ -7,7 +7,6 @@ export 'coverage_line.dart';
 export 'coverage_trace_entry.dart';
 export 'coverage_trace_format_failure.dart';
 export 'coverde_failure.dart';
-export 'coverde_get_global_package_installation_info_failure.dart';
 export 'coverde_get_remote_package_versioning_infos_failure.dart';
 export 'file_coverage_log_level.dart';
 export 'file_line_coverage_details.dart';

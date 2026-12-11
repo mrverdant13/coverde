@@ -12,9 +12,8 @@ class PackageVersionManagerDependencies {
   const PackageVersionManagerDependencies({
     required this.logger,
     required this.httpClient,
-    required this.globalLockFilePath,
     required this.baseUrl,
-    required this.rawDartVersion,
+    required this.sdkDirectoryPath,
   });
 
   /// {@template coverde_cli.package_version_manager_dependencies.logger}
@@ -27,24 +26,17 @@ class PackageVersionManagerDependencies {
   /// {@endtemplate}
   final http.Client httpClient;
 
-  // Long doc template identifier.
-  // ignore: lines_longer_than_80_chars
-  /// {@template coverde_cli.package_version_manager_dependencies.global_lock_file_path}
-  /// The lock file path of the global package.
-  /// {@endtemplate}
-  final String globalLockFilePath;
-
   /// {@template coverde_cli.package_version_manager_dependencies.base_url}
-  /// The base URL of the Pub API.
+  /// The base URL of the configured pub host.
   /// {@endtemplate}
   final String baseUrl;
 
-  // Long doc template identifier.
-  // ignore: lines_longer_than_80_chars
-  /// {@template coverde_cli.package_version_manager_dependencies.raw_dart_version}
-  /// The raw Dart version.
+  /// {@template coverde_cli.package_version_manager_dependencies.sdk_dir}
+  /// The host Dart SDK directory, or null when none was found.
+  ///
+  /// The `version` file in this directory is the SDK the update check uses.
   /// {@endtemplate}
-  final String rawDartVersion;
+  final String? sdkDirectoryPath;
 
   @override
   bool operator ==(Object other) {
@@ -52,9 +44,8 @@ class PackageVersionManagerDependencies {
     return other is PackageVersionManagerDependencies &&
         logger == other.logger &&
         httpClient == other.httpClient &&
-        globalLockFilePath == other.globalLockFilePath &&
         baseUrl == other.baseUrl &&
-        rawDartVersion == other.rawDartVersion;
+        sdkDirectoryPath == other.sdkDirectoryPath;
   }
 
   @override
@@ -62,8 +53,7 @@ class PackageVersionManagerDependencies {
     runtimeType,
     logger,
     httpClient,
-    globalLockFilePath,
     baseUrl,
-    rawDartVersion,
+    sdkDirectoryPath,
   ]);
 }

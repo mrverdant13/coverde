@@ -9,3 +9,9 @@ dev_dependencies:
     path: packages/coverde_cli
   pub_score_checker:
     path: tools/pub_score_checker
+
+# pana 0.23 resolves cli_util 0.4 or 0.5. coverde needs 0.6 to find the
+# host SDK from a dart install binary. The override applies only to this
+# root package; pub_score_checker still resolves on its own.
+dependency_overrides:
+  cli_util: ^0.6.0

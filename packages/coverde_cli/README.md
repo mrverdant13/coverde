@@ -1101,9 +1101,7 @@ $ coverde transform --transformations preset=ci-workflow --explain
 
 # Update checks
 
-If `coverde` is installed via `dart pub global activate --source=hosted`, i.e. as a global package from the Pub.dev, it can prompt the user to update the package if a new compatible version is available.
-
-This process verifies that the new release has a higher SemVer version than the current one, and that its environment constraints are met by the current Dart SDK.
+A hosted `dart install` or a hosted `dart pub global activate` prompts after a command when a newer compatible release exists. The installed name, version, and host come from that execution scope. The host Dart SDK is the directory `package:cli_util` finds, in order: `DART_ROOT`, `DART_SDK`, the running executable when it sits inside an SDK, `dart` on `PATH`, then `FLUTTER_ROOT`. The SDK `version` file selects the greatest non-retracted release that is newer than the install and whose SDK constraint allows that SDK. `pub_semver` ordering includes build metadata. A stable install is offered a stable release. A prerelease install is offered the greatest newer release, stable or prerelease. The prompt names that version. `dart pub global activate` keeps its command. `dart install` uses `package@version` on Dart 3.12 or newer, and a space-separated version below that. A recorded host other than the configured pub host (`https://pub.dev`) is queried and named in the command. Git, path, local, mismatched, omitted, and unknown scopes do not check.
 
 `--verbose` (`-v`) prints a snapshot of the current platform, how this process was started, and the stages of the command that ran. It also prints update-check progress, warnings, and errors. Without it, the check stays quiet and the update prompt still prints when a newer version is available.
 
@@ -1112,7 +1110,7 @@ This process verifies that the new release has a higher SemVer version than the 
 <!-- UPDATE CHECKS -->
 `--update-check`
 
-Check pub.dev for a newer compatible version after the command. Without --verbose, only the update prompt is printed.\
+After the command, look for a newer release compatible with the host Dart SDK. A hosted dart install or dart pub global activate prints the install command for that scope. A custom host is checked on the recorded origin. Every other execution scope is skipped. Without --verbose, only the update prompt is printed.\
 **Default value:** _Enabled_
 <!-- UPDATE CHECKS -->
 

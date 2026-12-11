@@ -1,4 +1,5 @@
 import 'package:args/command_runner.dart';
+import 'package:cli_util/cli_util.dart';
 import 'package:coverde/coverde.dart';
 import 'package:http/http.dart' as http;
 import 'package:io/ansi.dart';
@@ -12,12 +13,9 @@ Future<void> main(List<String> args) async {
     return await coverde(
       args: args,
       logger: logger,
-      globalLockFilePath: Platform.script
-          .resolve('../pubspec.lock')
-          .toFilePath(),
       pubApiBaseUrl: 'https://pub.dev',
       httpClient: httpClient,
-      rawDartVersion: Platform.version,
+      sdkDirectoryPath: sdkPath,
     );
   } on CoverdeFailure catch (failure) {
     _logError(logger, failure.readableMessage);

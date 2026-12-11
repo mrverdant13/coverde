@@ -44,7 +44,11 @@ class CoverdeCommandRunner extends CommandRunner<void> {
         updateCheckOptionName,
         defaultsTo: true,
         help:
-            'Check pub.dev for a newer compatible version after the command. '
+            'After the command, look for a newer release compatible with the '
+            'host Dart SDK. A hosted dart install or dart pub global activate '
+            'prints the install command for that scope. '
+            'A custom host is checked '
+            'on the recorded origin. Every other execution scope is skipped. '
             'Without --$verboseFlagName, only the update prompt is printed.',
       );
   }
@@ -112,11 +116,17 @@ class CoverdeCommandRunner extends CommandRunner<void> {
       }
       await super.runCommand(topLevelResults);
       if (!checksForUpdate) return;
+      final manager = packageVersionManager;
+      if (manager == null) return;
       if (!verbose) {
         originalLoggerLevel = logger.level;
         logger.level = Level.quiet;
       }
-      await packageVersionManager?.promptUpdate();
+      final scope = resolveCliExecutionScope(
+        PlatformSnapshot.current(),
+        environment: environment,
+      );
+      await manager.promptUpdate(scope);
     } finally {
       if (originalLoggerLevel != null) {
         logger.level = originalLoggerLevel;
