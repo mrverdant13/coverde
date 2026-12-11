@@ -483,8 +483,54 @@ void main() {
           ], message);
           await _expectUsage(cmdRunner, [
             '--${CoverdeCommandRunner.versionFlagName}',
-            'nosuch',
+            'unknown',
           ], message);
+          final directory = Directory.systemTemp.createTempSync(
+            'coverde_version',
+          );
+          addTearDown(() => directory.deleteSync(recursive: true));
+          final config = File('${directory.path}/coverde.yaml')
+            ..writeAsStringSync('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
+      version:
+        default: details
+''');
+          await _expectUsage(cmdRunner, [
+            '--${CoverdeCommandRunner.versionFlagName}',
+            'report',
+            'custom',
+            '--config',
+            config.path,
+            'summary',
+          ], message);
+          final loud = CoverdeCommandRunner(
+            logger: logger,
+            packageVersionManager: packageVersionManager,
+            environment: const {
+              CoverdeCommandRunner.verboseEnvironmentName: 'loud',
+            },
+          );
+          await expectLater(
+            loud.run([
+              '--${CoverdeCommandRunner.versionFlagName}',
+              'report',
+              'custom',
+              '--config',
+              config.path,
+              'summary',
+            ]),
+            throwsA(
+              isA<UsageException>().having(
+                (error) => error.message,
+                'message',
+                contains('loud'),
+              ),
+            ),
+          );
           verifyNever(() => logger.info(packageVersion));
           verifyNever(() => packageVersionManager.promptUpdate(any()));
         },

@@ -100,8 +100,22 @@ class CoverdeCommandRunner extends CommandRunner<void> {
   @override
   ArgResults parse(Iterable<String> args) {
     final list = args.toList();
-    installReportCustomOptions(this, list);
+    // Custom report options load before [runCommand]. Skip that load when
+    // `--version` is present so a missing or invalid report cannot replace
+    // the usage error. [runCommand] still checks COVERDE_VERBOSE first.
+    if (!_requestsVersion(list)) {
+      installReportCustomOptions(this, list);
+    }
     return super.parse(list);
+  }
+
+  /// Whether [args] passes `--version` before the `--` terminator.
+  bool _requestsVersion(List<String> args) {
+    for (final arg in args) {
+      if (arg == '--') return false;
+      if (arg == '--$versionFlagName') return true;
+    }
+    return false;
   }
 
   @override
