@@ -1,6 +1,7 @@
 import 'package:args/command_runner.dart';
 import 'package:coverde/src/commands/commands.dart';
 import 'package:coverde/src/coverde.dart';
+import 'package:coverde/src/execution_scope/cli_execution_scope.dart';
 import 'package:coverde/src/utils/utils.dart';
 import 'package:logging/logging.dart' as logging;
 import 'package:mason_logger/mason_logger.dart';
@@ -41,6 +42,10 @@ CoverdeCommandRunner _levelProbe(
 }
 
 void main() {
+  setUpAll(() {
+    registerFallbackValue(const UnknownCliExecutionScope());
+  });
+
   group('$CoverdeCommandRunner', () {
     late Logger logger;
     late PackageVersionManager packageVersionManager;
@@ -50,7 +55,9 @@ void main() {
       logger = _MockLogger();
       packageVersionManager = _MockPackageVersionManager();
       when(() => logger.level).thenReturn(Level.info);
-      when(() => packageVersionManager.promptUpdate()).thenAnswer((_) async {});
+      when(
+        () => packageVersionManager.promptUpdate(any()),
+      ).thenAnswer((_) async {});
       when(() => packageVersionManager.logger).thenReturn(logger);
       listenToCoverdeLog(logger);
       cmdRunner = CoverdeCommandRunner(
@@ -92,13 +99,17 @@ void main() {
           '--no-${CoverdeCommandRunner.updateCheckOptionName}',
           '--help',
         ]);
-        verifyNever(() => packageVersionManager.promptUpdate());
+        verifyNever(() => packageVersionManager.promptUpdate(any()));
       });
 
       test('should prompt for update quietly by default', () async {
         await cmdRunner.run(['--help']);
         verify(() => logger.level = Level.quiet).called(1);
-        verify(() => packageVersionManager.promptUpdate()).called(1);
+        verify(
+          () => packageVersionManager.promptUpdate(
+            any(that: isA<UnknownCliExecutionScope>()),
+          ),
+        ).called(1);
         verifyNever(() => logger.detail(any()));
       });
 
@@ -108,7 +119,11 @@ void main() {
           '--help',
         ]);
         verify(() => logger.level = Level.verbose).called(1);
-        verify(() => packageVersionManager.promptUpdate()).called(1);
+        verify(
+          () => packageVersionManager.promptUpdate(
+            any(that: isA<UnknownCliExecutionScope>()),
+          ),
+        ).called(1);
         verifyNever(() => logger.detail(any()));
       });
 
@@ -253,7 +268,7 @@ void main() {
       test('a quiet update check restores the entry level', () async {
         final ownLogger = Logger(level: Level.warning);
         final manager = _MockPackageVersionManager();
-        when(manager.promptUpdate).thenAnswer((_) async {
+        when(() => manager.promptUpdate(any())).thenAnswer((_) async {
           expect(ownLogger.level, Level.quiet);
         });
         final runner = _levelProbe(ownLogger, () async {
@@ -266,7 +281,7 @@ void main() {
         ]);
 
         expect(ownLogger.level, Level.warning);
-        verify(manager.promptUpdate).called(1);
+        verify(() => manager.promptUpdate(any())).called(1);
       });
 
       test('an invalid ${CoverdeCommandRunner.verboseEnvironmentName} '

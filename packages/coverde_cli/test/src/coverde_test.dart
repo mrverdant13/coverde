@@ -24,10 +24,9 @@ void main() {
         return coverde(
           args: ['invalid'],
           logger: logger,
-          globalLockFilePath: '',
           pubApiBaseUrl: '',
           httpClient: httpClient,
-          rawDartVersion: '',
+          sdkDirectoryPath: null,
         );
       }
 

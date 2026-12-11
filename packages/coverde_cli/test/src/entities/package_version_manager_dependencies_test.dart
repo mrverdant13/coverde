@@ -16,23 +16,20 @@ void main() {
       final subject = PackageVersionManagerDependencies(
         logger: logger,
         httpClient: httpClient,
-        globalLockFilePath: 'some/path/to/pubspec.lock',
         baseUrl: 'https://example.com',
-        rawDartVersion: '3.6.0',
+        sdkDirectoryPath: '/sdk/3.6.0',
       );
       final same = PackageVersionManagerDependencies(
         logger: logger,
         httpClient: httpClient,
-        globalLockFilePath: 'some/path/to/pubspec.lock',
         baseUrl: 'https://example.com',
-        rawDartVersion: '3.6.0',
+        sdkDirectoryPath: '/sdk/3.6.0',
       );
       final other = PackageVersionManagerDependencies(
         logger: _MockLogger(),
         httpClient: _MockHttpClient(),
-        globalLockFilePath: 'some/path/to/other/pubspec.lock',
         baseUrl: 'https://other-example.net',
-        rawDartVersion: '3.5.0',
+        sdkDirectoryPath: '/sdk/3.5.0',
       );
       expect(subject, same);
       expect(subject, isNot(other));
@@ -42,23 +39,20 @@ void main() {
       final subject = PackageVersionManagerDependencies(
         logger: _MockLogger(),
         httpClient: _MockHttpClient(),
-        globalLockFilePath: 'some/path/to/pubspec.lock',
         baseUrl: 'https://example.com',
-        rawDartVersion: '3.6.0',
+        sdkDirectoryPath: '/sdk/3.6.0',
       );
       final same = PackageVersionManagerDependencies(
         logger: _MockLogger(),
         httpClient: _MockHttpClient(),
-        globalLockFilePath: 'some/path/to/pubspec.lock',
         baseUrl: 'https://example.com',
-        rawDartVersion: '3.6.0',
+        sdkDirectoryPath: '/sdk/3.6.0',
       );
       final other = PackageVersionManagerDependencies(
         logger: _MockLogger(),
         httpClient: _MockHttpClient(),
-        globalLockFilePath: 'some/path/to/other/pubspec.lock',
         baseUrl: 'https://other-example.net',
-        rawDartVersion: '3.5.0',
+        sdkDirectoryPath: '/sdk/3.5.0',
       );
       expect(subject.hashCode, same.hashCode);
       expect(subject.hashCode, isNot(other.hashCode));
