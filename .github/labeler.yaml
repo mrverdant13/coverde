@@ -7,13 +7,6 @@
       - (^|/)coverde-cli(/|$)
       - ^coverde(/|$)
 
-"t:package-assets-generator":
-  - changed-files:
-      - any-glob-to-any-file:
-          - tools/package_assets_generator/**
-  - head-branch:
-      - (^|/)t-package-assets-generator(/|$)
-
 "t:package-data-generator":
   - changed-files:
       - any-glob-to-any-file:
