@@ -37,8 +37,10 @@ hosted_package_version=""
 if [[ "$activator" == both || "$source_kind" == hosted ]]; then
   if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
     release_tag="${GITHUB_REF_NAME:-}"
-    if [[ ! "$release_tag" =~ ^coverde-v(.+)$ ]]; then
-      echo "hosted install requires a coverde-v<version> tag, got: ${release_tag:-<empty>}" >&2
+    # An exact pub version. A constraint such as "any" or "^0.5.0" would
+    # install a different package than the tag names.
+    if [[ ! "$release_tag" =~ ^coverde-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$ ]]; then
+      echo "hosted install requires a coverde-v<version> tag with an exact version, got: ${release_tag:-<empty>}" >&2
       exit 2
     fi
     hosted_package_version="${BASH_REMATCH[1]}"
