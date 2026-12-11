@@ -4,11 +4,20 @@ concurrency:
   cancel-in-progress: true
   group: ${{ github.workflow }}-${{ github.ref }}
 
-# Dispatch from a branch to install the latest stable hosted package.
-# Dispatch from a coverde-v<version> tag to install that published version.
-# The workflow file comes from the selected ref.
+# Dispatch this file from the ref whose checker should run.
+# Leave version empty to install the latest stable hosted package from that
+# ref. Set version to an exact pub version to check out coverde-v<version>
+# beside this ref and install that published package.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: >-
+          Exact pub version to test, such as 0.5.0-dev.2.
+          Empty installs the latest stable package from the selected ref.
+        required: false
+        type: string
+        default: ""
 
 jobs:
   sdk-matrix:
@@ -243,8 +252,27 @@ jobs:
             dart_data_home: custom
             pub_cache: custom
     steps:
+      - name: Check version input
+        if: inputs.version != ''
+        shell: bash
+        env:
+          COVERDE_HOSTED_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$COVERDE_HOSTED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "version must be an exact pub version, got: $COVERDE_HOSTED_VERSION" >&2
+            exit 2
+          fi
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: Check out release tag
+        if: inputs.version != ''
+        uses: actions/checkout@v7
+        with:
+          ref: coverde-v${{ inputs.version }}
+          path: release
+          fetch-depth: 1
       - name: Install dart
         uses: dart-lang/setup-dart@v1
         with:
@@ -252,7 +280,12 @@ jobs:
       - name: Check ${{ matrix.source }} scope
         shell: bash
         env:
+          COVERDE_HOSTED_VERSION: ${{ inputs.version }}
           COVERDE_OVERRIDE_DART_DATA_HOME: ${{ matrix.dart_data_home }}
           COVERDE_OVERRIDE_PUB_CACHE: ${{ matrix.pub_cache }}
           COVERDE_COPY_DEST: ${{ matrix.copy_dest }}
-        run: bash .github/scripts/check_dart_install_scope.sh ${{ matrix.activator }} ${{ matrix.source }}
+        run: |
+          if [[ -n "$COVERDE_HOSTED_VERSION" ]]; then
+            export COVERDE_SOURCE_ROOT="$GITHUB_WORKSPACE/release"
+          fi
+          bash .github/scripts/check_dart_install_scope.sh ${{ matrix.activator }} ${{ matrix.source }}

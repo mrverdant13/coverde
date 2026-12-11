@@ -5,19 +5,24 @@
 #
 # Git uses a bare repo created here. The ref contains a slash so Dart 3.10
 # and 3.11 keep that ref as several directory segments for dart install.
-# Hosted installs coverde from pub.dev. A branch ref installs the latest
-# stable package. A coverde-v<version> tag installs that exact version,
-# including a dev pre-release.
+# That bare repo is one commit deep. The checkout does not need full history.
+# Hosted installs coverde from pub.dev. An empty COVERDE_HOSTED_VERSION
+# installs the latest stable package. A set version installs that exact
+# package, including a dev pre-release, and reads the package tree from
+# COVERDE_SOURCE_ROOT.
 # Pub global path is checked on Dart 3.10, which still snapshots that source.
 #
 # Optional environment:
+#   COVERDE_HOSTED_VERSION           exact pub version for hosted installs
+#   COVERDE_SOURCE_ROOT              package tree for that version
 #   COVERDE_OVERRIDE_DART_DATA_HOME  plant a decoy at the default data home,
 #                                    then install under a custom DART_DATA_HOME
 #   COVERDE_OVERRIDE_PUB_CACHE       plant a decoy at the default pub cache,
 #                                    then activate under a custom PUB_CACHE
 #   COVERDE_COPY_DEST                copy the native bundle executable to
 #                                    $work/<dest> and require an unknown scope
-# A non-empty value selects that behavior. The value is not the filesystem path.
+# A non-empty override or copy value selects that behavior. The value is not
+# the filesystem path. COVERDE_SOURCE_ROOT is the filesystem path.
 set -euo pipefail
 
 activator="${1:?usage: check_dart_install_scope.sh install|dart-pub-global-activate|both source}"
@@ -31,19 +36,35 @@ if [[ -n "$copy_dest" && ! "$copy_dest" =~ ^[A-Za-z0-9._-]+$ ]]; then
 fi
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 
-# Empty means the latest stable package. Set only for a hosted install.
-# Kept separate from the version read back out of the command log.
-hosted_package_version=""
+# Empty means the latest stable package. Kept separate from the version
+# read back out of the command log. A constraint such as "any" or "^0.5.0"
+# would install a different package than the one named here.
+hosted_package_version="${COVERDE_HOSTED_VERSION:-}"
+if [[ -n "$hosted_package_version" ]]; then
+  if [[ ! "$hosted_package_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+    echo "version must be an exact pub version, got: $hosted_package_version" >&2
+    exit 2
+  fi
+  if [[ -z "${COVERDE_SOURCE_ROOT:-}" ]]; then
+    echo "version requires the release tag checkout" >&2
+    exit 2
+  fi
+  if [[ ! -d "$COVERDE_SOURCE_ROOT" ]]; then
+    echo "release tag checkout is missing: $COVERDE_SOURCE_ROOT" >&2
+    exit 2
+  fi
+  repo_root="$(cd "$COVERDE_SOURCE_ROOT" && pwd)"
+  package_version="$(
+    awk '/^version:/ { print $2; exit }' \
+      "$repo_root/packages/coverde_cli/pubspec.yaml"
+  )"
+  if [[ "$package_version" != "$hosted_package_version" ]]; then
+    echo "release checkout version is ${package_version:-<missing>}, expected $hosted_package_version" >&2
+    exit 2
+  fi
+fi
 if [[ "$activator" == both || "$source_kind" == hosted ]]; then
-  if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
-    release_tag="${GITHUB_REF_NAME:-}"
-    # An exact pub version. A constraint such as "any" or "^0.5.0" would
-    # install a different package than the tag names.
-    if [[ ! "$release_tag" =~ ^coverde-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$ ]]; then
-      echo "hosted install requires a coverde-v<version> tag with an exact version, got: ${release_tag:-<empty>}" >&2
-      exit 2
-    fi
-    hosted_package_version="${BASH_REMATCH[1]}"
+  if [[ -n "$hosted_package_version" ]]; then
     echo "hosted package version: $hosted_package_version"
   else
     echo "hosted package version: latest stable"
@@ -143,12 +164,11 @@ pub_cache="$work/pub-cache"
 
 prepare_git_repo() {
   local ref="$1"
-  if [[ "$(git -C "$repo_root" rev-parse --is-shallow-repository)" == true ]]; then
-    git -C "$repo_root" fetch --unshallow origin
-  fi
   bare="$work/coverde.git"
-  git init --bare "$bare"
-  git -C "$repo_root" push "$bare" "HEAD:refs/heads/$ref"
+  # A push from a depth-1 checkout is rejected. A local path clone ignores
+  # --depth, so the file URL is what keeps this fixture to one commit.
+  git clone --bare --depth 1 "file://${repo_root}" "$bare"
+  git -C "$bare" update-ref "refs/heads/$ref" HEAD
 }
 
 case "$activator" in
