@@ -678,6 +678,15 @@ reports:
     type: console
     template: templates/summary.liquid
     options:
+      version:
+        default: details
+''', 'option `version` is reserved');
+      rejects('''
+reports:
+  summary:
+    type: console
+    template: templates/summary.liquid
+    options:
       "display title":
         default: us
 ''', 'option `display title` is not a valid flag name');

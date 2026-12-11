@@ -34,6 +34,11 @@ class CoverdeCommandRunner extends CommandRunner<void> {
     addCommand(RmCommand());
     argParser
       ..addFlag(
+        versionFlagName,
+        negatable: false,
+        help: 'Print the current version.',
+      )
+      ..addFlag(
         verboseFlagName,
         abbr: 'v',
         help:
@@ -52,6 +57,9 @@ class CoverdeCommandRunner extends CommandRunner<void> {
             'Without --$verboseFlagName, only the update prompt is printed.',
       );
   }
+
+  /// Flag name for printing [packageVersion].
+  static const versionFlagName = 'version';
 
   /// Flag name for the platform snapshot and command stages.
   static const verboseFlagName = 'verbose';
@@ -92,14 +100,32 @@ class CoverdeCommandRunner extends CommandRunner<void> {
   @override
   ArgResults parse(Iterable<String> args) {
     final list = args.toList();
-    installReportCustomOptions(this, list);
+    // Custom report options load before [runCommand]. Skip that load when
+    // `--version` is present so a missing or invalid report cannot replace
+    // the usage error. [runCommand] still checks COVERDE_VERBOSE first.
+    if (!_requestsVersion(list)) {
+      installReportCustomOptions(this, list);
+    }
     return super.parse(list);
+  }
+
+  /// Whether [args] passes `--version` before the `--` terminator.
+  bool _requestsVersion(List<String> args) {
+    for (final arg in args) {
+      if (arg == '--') return false;
+      if (arg == '--$versionFlagName') return true;
+    }
+    return false;
   }
 
   @override
   Future<void> runCommand(ArgResults topLevelResults) async {
     final verbose = _verbose(topLevelResults);
     final checksForUpdate = topLevelResults.flag(updateCheckOptionName);
+    final printsVersion = topLevelResults.flag(versionFlagName);
+    if (printsVersion) {
+      _rejectVersionConflicts(topLevelResults);
+    }
     logging.hierarchicalLoggingEnabled = true;
     log.level = verbose ? logging.Level.FINEST : logging.Level.INFO;
     // Capture the level at the first change. A usage error can throw before
@@ -111,10 +137,17 @@ class CoverdeCommandRunner extends CommandRunner<void> {
         originalLoggerLevel = logger.level;
         logger.level = Level.verbose;
       }
-      if (verbose && _invokesCommand(topLevelResults)) {
-        _logPlatform();
+      if (printsVersion) {
+        if (verbose) {
+          _logPlatform();
+        }
+        logger.info(packageVersion);
+      } else {
+        if (verbose && _invokesCommand(topLevelResults)) {
+          _logPlatform();
+        }
+        await super.runCommand(topLevelResults);
       }
-      await super.runCommand(topLevelResults);
       if (!checksForUpdate) return;
       final manager = packageVersionManager;
       if (manager == null) return;
@@ -132,6 +165,27 @@ class CoverdeCommandRunner extends CommandRunner<void> {
         logger.level = originalLoggerLevel;
       }
     }
+  }
+
+  void _rejectVersionConflicts(ArgResults results) {
+    if (_requestsHelp(results)) {
+      throw UsageException(
+        '`--help` and `--version` cannot be used together.',
+        usage,
+      );
+    }
+    if (results.command != null || results.rest.isNotEmpty) {
+      throw UsageException('`--version` cannot be used with a command.', usage);
+    }
+  }
+
+  bool _requestsHelp(ArgResults results) {
+    if (results.options.contains('help') && results.flag('help')) {
+      return true;
+    }
+    final command = results.command;
+    if (command == null) return false;
+    return _requestsHelp(command);
   }
 
   bool _verbose(ArgResults results) {
