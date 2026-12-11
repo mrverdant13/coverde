@@ -538,6 +538,7 @@ const _reservedOptionNames = {
   'no-verbose',
   'update-check',
   'no-update-check',
+  'version',
 };
 
 final _flagNamePattern = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_-]*$');

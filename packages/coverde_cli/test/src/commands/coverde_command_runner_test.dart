@@ -305,6 +305,207 @@ void main() {
           ),
         );
       });
+
+      test('--${CoverdeCommandRunner.versionFlagName} prints $packageVersion '
+          'and checks for an update', () async {
+        await cmdRunner.run(['--${CoverdeCommandRunner.versionFlagName}']);
+
+        verifyInOrder([
+          () => logger.info(packageVersion),
+          () => logger.level = Level.quiet,
+          () => packageVersionManager.promptUpdate(
+            any(that: isA<UnknownCliExecutionScope>()),
+          ),
+        ]);
+      });
+
+      test(
+        '--no-${CoverdeCommandRunner.updateCheckOptionName} '
+        'leaves --${CoverdeCommandRunner.versionFlagName} as the version line',
+        () async {
+          await cmdRunner.run([
+            '--${CoverdeCommandRunner.versionFlagName}',
+            '--no-${CoverdeCommandRunner.updateCheckOptionName}',
+          ]);
+
+          verify(() => logger.info(packageVersion)).called(1);
+          verifyNever(() => packageVersionManager.promptUpdate(any()));
+          verifyNever(() => logger.level = Level.quiet);
+        },
+      );
+
+      test('--${CoverdeCommandRunner.verboseFlagName} '
+          '--${CoverdeCommandRunner.versionFlagName} '
+          'logs the platform snapshot before the version', () async {
+        await cmdRunner.run([
+          '--${CoverdeCommandRunner.verboseFlagName}',
+          '--${CoverdeCommandRunner.versionFlagName}',
+        ]);
+
+        verifyInOrder([
+          () => logger.level = Level.verbose,
+          () => logger.detail(
+            any(
+              that: allOf([
+                contains('coverde:'),
+                contains('executable:'),
+                contains('executionScope: unknown'),
+              ]),
+            ),
+          ),
+          () => logger.info(packageVersion),
+          () => packageVersionManager.promptUpdate(any()),
+        ]);
+        verifyNever(() => logger.level = Level.quiet);
+      });
+
+      test(
+        '--${CoverdeCommandRunner.versionFlagName} restores a quiet logger',
+        () async {
+          final ownLogger = Logger(level: Level.quiet);
+          final manager = _MockPackageVersionManager();
+          when(() => manager.promptUpdate(any())).thenAnswer((_) async {
+            expect(ownLogger.level, Level.quiet);
+          });
+          final runner = CoverdeCommandRunner(
+            logger: ownLogger,
+            packageVersionManager: manager,
+            environment: const {},
+          );
+
+          await runner.run(['--${CoverdeCommandRunner.versionFlagName}']);
+
+          expect(ownLogger.level, Level.quiet);
+          verify(() => manager.promptUpdate(any())).called(1);
+        },
+      );
+
+      test('${CoverdeCommandRunner.verboseEnvironmentName} '
+          'applies to --${CoverdeCommandRunner.versionFlagName}', () async {
+        final runner = CoverdeCommandRunner(
+          logger: logger,
+          packageVersionManager: packageVersionManager,
+          environment: const {
+            CoverdeCommandRunner.verboseEnvironmentName: 'true',
+          },
+        );
+
+        await runner.run(['--${CoverdeCommandRunner.versionFlagName}']);
+
+        verify(() => logger.level = Level.verbose).called(1);
+        verify(() => logger.info(packageVersion)).called(1);
+        verify(() => packageVersionManager.promptUpdate(any())).called(1);
+      });
+
+      test('an invalid ${CoverdeCommandRunner.verboseEnvironmentName} '
+          'wins over --${CoverdeCommandRunner.versionFlagName}', () async {
+        final runner = CoverdeCommandRunner(
+          logger: logger,
+          packageVersionManager: packageVersionManager,
+          environment: const {
+            CoverdeCommandRunner.verboseEnvironmentName: 'loud',
+          },
+        );
+
+        await expectLater(
+          runner.run(['--${CoverdeCommandRunner.versionFlagName}', 'check']),
+          throwsA(
+            isA<UsageException>().having(
+              (error) => error.message,
+              'message',
+              contains('loud'),
+            ),
+          ),
+        );
+        verifyNever(() => logger.info(packageVersion));
+        verifyNever(() => packageVersionManager.promptUpdate(any()));
+      });
+
+      test('--${CoverdeCommandRunner.versionFlagName} is not negatable', () {
+        expect(cmdRunner.usage, contains('Print the current version.'));
+        expect(
+          cmdRunner
+              .argParser
+              .options[CoverdeCommandRunner.versionFlagName]!
+              .negatable,
+          isFalse,
+        );
+      });
+
+      test('--help and --${CoverdeCommandRunner.versionFlagName} '
+          'cannot be used together', () async {
+        const message = '`--help` and `--version` cannot be used together.';
+        await _expectUsage(cmdRunner, [
+          '--help',
+          '--${CoverdeCommandRunner.versionFlagName}',
+        ], message);
+        await _expectUsage(cmdRunner, [
+          '--${CoverdeCommandRunner.versionFlagName}',
+          '--help',
+          'check',
+        ], message);
+        await _expectUsage(cmdRunner, [
+          'check',
+          '--help',
+          '--${CoverdeCommandRunner.versionFlagName}',
+        ], message);
+        await _expectUsage(cmdRunner, [
+          'report',
+          'console',
+          '--help',
+          '--${CoverdeCommandRunner.versionFlagName}',
+        ], message);
+        verifyNever(() => logger.info(any()));
+        verifyNever(() => packageVersionManager.promptUpdate(any()));
+      });
+
+      test(
+        '--${CoverdeCommandRunner.versionFlagName} rejects a command',
+        () async {
+          const message = '`--version` cannot be used with a command.';
+          var ran = false;
+          final probe = _levelProbe(logger, () async {
+            ran = true;
+          }, manager: packageVersionManager);
+
+          await _expectUsage(probe, [
+            '--${CoverdeCommandRunner.versionFlagName}',
+            'probe',
+          ], message);
+          expect(ran, isFalse);
+          await _expectUsage(cmdRunner, [
+            'check',
+            '--${CoverdeCommandRunner.versionFlagName}',
+          ], message);
+          await _expectUsage(cmdRunner, [
+            '--${CoverdeCommandRunner.versionFlagName}',
+            'help',
+          ], message);
+          await _expectUsage(cmdRunner, [
+            '--${CoverdeCommandRunner.versionFlagName}',
+            'nosuch',
+          ], message);
+          verifyNever(() => logger.info(packageVersion));
+          verifyNever(() => packageVersionManager.promptUpdate(any()));
+        },
+      );
     });
   });
+}
+
+Future<void> _expectUsage(
+  CoverdeCommandRunner runner,
+  List<String> args,
+  String message,
+) {
+  return expectLater(
+    runner.run(args),
+    throwsA(
+      isA<UsageException>().having(
+        (error) => error.message,
+        'message',
+        message,
+      ),
+    ),
+  );
 }
