@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:args/command_runner.dart';
+import 'package:logging/logging.dart';
 import 'package:pana/pana.dart';
 import 'package:pub_score_checker/pub_score_checker.dart';
 import 'package:test/test.dart';
@@ -12,6 +12,8 @@ void main() {
 
   tearDown(() {
     exitCode = 0;
+    PubScoreCheckerCommand.createToolEnvironment = ToolEnvironment.create;
+    PubScoreCheckerCommand.createAnalyzer = PackageAnalyzer.new;
   });
 
   test('exposes local and remote score commands', () {
@@ -59,7 +61,7 @@ void main() {
   });
 
   test('passes when every section has full points', () async {
-    await _run(
+    final analyzer = await _run(
       ['--threshold', '0'],
       summary: _summary(
         report: Report(
@@ -70,6 +72,24 @@ void main() {
       ),
     );
 
+    expect(analyzer!.seenDir, 'pkg');
+    expect(exitCode, 0);
+  });
+
+  test('remote asks pana for the named package', () async {
+    final analyzer = await _run(
+      ['--threshold', '0'],
+      remote: true,
+      summary: _summary(
+        report: Report(
+          sections: [
+            _section(granted: 10, max: 10),
+          ],
+        ),
+      ),
+    );
+
+    expect(analyzer!.seenPackage, 'coverde');
     expect(exitCode, 0);
   });
 
@@ -121,10 +141,36 @@ void main() {
   });
 }
 
-Future<void> _run(List<String> args, {Summary? summary}) {
-  final runner = CommandRunner<void>('pub_score_checker', 'test')
-    ..addCommand(_ProbeCommand(summary));
-  return runner.run(['probe', ...args]);
+Future<_FakeAnalyzer?> _run(
+  List<String> args, {
+  Summary? summary,
+  bool remote = false,
+}) async {
+  _FakeAnalyzer? analyzer;
+  PubScoreCheckerCommand.createToolEnvironment = ({
+    pubCacheDir,
+    pubHostedUrl,
+  }) async {
+    if (pubHostedUrl != defaultHostedUrl) {
+      throw StateError('Unexpected pub hosted url: $pubHostedUrl');
+    }
+    return ToolEnvironment.fake(
+      pubCacheDir: pubCacheDir,
+      runtimeInfo: PanaRuntimeInfo(panaVersion: '0', sdkVersion: '0'),
+    );
+  };
+  PubScoreCheckerCommand.createAnalyzer = (toolEnv) {
+    return analyzer = _FakeAnalyzer(toolEnv, summary: summary);
+  };
+
+  await PubScoreCheckerCommandRunner().run([
+    'check_pub_score',
+    if (remote) 'remote' else 'local',
+    if (remote) '--package-name' else '--package-path',
+    if (remote) 'coverde' else 'pkg',
+    ...args,
+  ]);
+  return analyzer;
 }
 
 Summary _summary({Report? report}) {
@@ -150,19 +196,35 @@ ReportSection _section({
   );
 }
 
-final class _ProbeCommand extends PubScoreCheckerCommand {
-  _ProbeCommand(this.canned);
+final class _FakeAnalyzer extends PackageAnalyzer {
+  _FakeAnalyzer(
+    super._toolEnv, {
+    required this.summary,
+  });
 
-  final Summary? canned;
+  final Summary? summary;
+  String? seenPackage;
+  String? seenDir;
 
   @override
-  String get description => 'Probe report handling.';
+  Future<Summary> inspectPackage(
+    String package, {
+    String? version,
+    InspectOptions? options,
+    Logger? logger,
+  }) async {
+    seenPackage = package;
+    return summary!;
+  }
 
   @override
-  String get name => 'probe';
-
-  @override
-  Future<void> run() {
-    return report((analyzer, options) async => canned!);
+  Future<Summary> inspectDir(
+    String packageDir, {
+    InspectOptions? options,
+    Logger? logger,
+    String? projectRoot,
+  }) async {
+    seenDir = packageDir;
+    return summary!;
   }
 }
