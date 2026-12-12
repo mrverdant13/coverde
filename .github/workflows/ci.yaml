@@ -15,14 +15,9 @@ jobs:
   min-conditions:
     name: Check spelling, format and analyze codebase
     runs-on: ubuntu-latest
-    env:
-      PRESET_OPTIONS: ${{ github.event_name == 'pull_request' && '--preset ci-pr' || '' }}
     outputs:
-      publish_coverage: ${{ steps.coverage-publish.outputs.publish }}
+      packages: ${{ steps.coverage-packages.outputs.packages }}
     steps:
-      - name: Resolve whether to publish coverage
-        id: coverage-publish
-        run: echo "publish=${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
       - name: Check out repository
         uses: actions/checkout@v7
         with:
@@ -41,6 +36,18 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
+      - name: Resolve package preset
+        shell: bash
+        run: |
+          options="$(bash .github/scripts/preset-options.sh)"
+          echo "PRESET_OPTIONS=${options}" >> "$GITHUB_ENV"
+      - name: Resolve coverage packages
+        id: coverage-packages
+        shell: bash
+        run: |
+          packages="$(ripple list --preset testable --dependents ${{ env.PRESET_OPTIONS }} --format json | jq -c '[.[].name]')"
+          echo "Resolved coverage packages: ${packages}"
+          echo "packages=${packages}" >> "$GITHUB_OUTPUT"
       - name: Bootstrap packages
         run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
       - name: Format and analyze
@@ -90,8 +97,6 @@ jobs:
       - src-gen
       - min-conditions
     runs-on: ${{ matrix.os }}
-    env:
-      PRESET_OPTIONS: ${{ github.event_name == 'pull_request' && '--preset ci-pr' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -111,6 +116,11 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
+      - name: Resolve package preset
+        shell: bash
+        run: |
+          options="$(bash .github/scripts/preset-options.sh)"
+          echo "PRESET_OPTIONS=${options}" >> "$GITHUB_ENV"
       - name: Bootstrap packages
         run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
       - name: Run tests
@@ -119,19 +129,16 @@ jobs:
         run: ripple run coverage.sanitize
       - name: Check coverage
         run: ripple run coverage.check --fail-fast
-      - name: Merge coverage
-        run: ripple run coverage.merge
-      # Codecov is the only consumer of this trace, and that job runs only when
-      # publish_coverage is true.
-      - name: Update coverage trace file as artifact
+      - name: Export coverage flags
+        if: matrix.os == 'ubuntu-latest'
+        run: ripple run coverage.export
+      - name: Upload coverage flag traces
+        if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
-        if: >-
-          needs.min-conditions.outputs.publish_coverage == 'true' &&
-          matrix.os == 'ubuntu-latest' &&
-          hashFiles('coverage/merged.lcov.info') != ''
         with:
-          name: merged.lcov.info
-          path: ./coverage/merged.lcov.info
+          name: coverage-flags
+          path: coverage/flags
+          if-no-files-found: ignore
           retention-days: 1
 
   codecov:
@@ -139,23 +146,70 @@ jobs:
     needs:
       - min-conditions
       - test
-    if: needs.min-conditions.outputs.publish_coverage == 'true'
+    if: needs.min-conditions.outputs.packages != '[]'
     runs-on: ubuntu-latest
+    outputs:
+      uploaded: ${{ steps.token.outputs.present }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.min-conditions.outputs.packages) }}
     steps:
       # Codecov needs a git checkout so the CLI can build the file network and
       # map LCOV SF: paths; without it uploads succeed but reports are unusable.
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Download coverage trace file artifacts
+      - name: Download coverage flag traces
         uses: actions/download-artifact@v8
         with:
-          name: merged.lcov.info
-          path: coverage
-      - name: Upload coverage data to Codecov
+          name: coverage-flags
+          path: coverage/flags
+      - name: Resolve whether the Codecov token is present
+        id: token
+        shell: bash
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        run: |
+          if [[ -n "$CODECOV_TOKEN" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "CODECOV_TOKEN is absent; skipping upload."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Resolve whether a trace was exported
+        id: trace
+        shell: bash
+        run: |
+          if [[ -f coverage/flags/${{ matrix.package }}.lcov.info ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload coverage flag
+        if: steps.token.outputs.present == 'true' && steps.trace.outputs.present == 'true'
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           disable_search: true
-          files: coverage/merged.lcov.info
+          files: coverage/flags/${{ matrix.package }}.lcov.info
+          flags: ${{ matrix.package }}
+          fail_ci_if_error: true
+          verbose: true
+
+  codecov-notify:
+    name: Send Codecov notifications
+    needs: codecov
+    if: >-
+      needs.codecov.result == 'success' &&
+      needs.codecov.outputs.uploaded == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Send notifications
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          run_command: send-notifications
           fail_ci_if_error: true
           verbose: true
