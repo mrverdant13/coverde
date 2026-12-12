@@ -46,6 +46,7 @@ jobs:
         shell: bash
         run: |
           packages="$(ripple list --preset testable --dependents ${{ env.PRESET_OPTIONS }} --format json | jq -c '[.[].name]')"
+          echo "Resolved coverage packages: ${packages}"
           echo "packages=${packages}" >> "$GITHUB_OUTPUT"
       - name: Bootstrap packages
         run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
