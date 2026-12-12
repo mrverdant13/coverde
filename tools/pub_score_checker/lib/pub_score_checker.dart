@@ -43,6 +43,16 @@ abstract class PubScoreCheckerCommand extends Command<void> {
       );
   }
 
+  // shortcut: tests swap these for fakes, move them to a constructor
+  // if a second caller needs its own pana.
+  static Future<ToolEnvironment> Function({
+    String? pubCacheDir,
+    String? pubHostedUrl,
+  }) createToolEnvironment = ToolEnvironment.create;
+
+  static PackageAnalyzer Function(ToolEnvironment toolEnv) createAnalyzer =
+      PackageAnalyzer.new;
+
   Future<void> report(
     Future<Summary> Function(
       PackageAnalyzer analyzer,
@@ -62,13 +72,11 @@ abstract class PubScoreCheckerCommand extends Command<void> {
         .createTempSync('pana.${DateTime.now().millisecondsSinceEpoch}.');
     final tempPath = await tempDir.resolveSymbolicLinks();
     const pubHostedUrl = defaultHostedUrl;
-    final toolEnv = await ToolEnvironment.create(
+    final toolEnv = await createToolEnvironment(
       pubCacheDir: tempPath,
       pubHostedUrl: pubHostedUrl,
     );
-    final analyzer = PackageAnalyzer(
-      toolEnv,
-    );
+    final analyzer = createAnalyzer(toolEnv);
     final options = InspectOptions(
       pubHostedUrl: pubHostedUrl,
     );
