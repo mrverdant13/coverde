@@ -126,9 +126,8 @@ jobs:
         run: ripple run coverage.sanitize
       - name: Check coverage
         run: ripple run coverage.check --fail-fast
-      # Export follows traces on disk. The scope filter would drop dependents
-      # that test ran but that do not own the diff.
       - name: Export coverage flags
+        if: matrix.os == 'ubuntu-latest'
         run: ripple run coverage.export
       - name: Record coverage packages
         if: matrix.os == 'ubuntu-latest'
