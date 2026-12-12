@@ -11,17 +11,6 @@ updates:
       prefix: ci
 
   - package-ecosystem: pub
-    directory: /tools/package_assets_generator
-    schedule:
-      interval: daily
-    labels:
-      - chore
-      - t:package-assets-generator
-    versioning-strategy: increase
-    commit-message:
-      prefix: "chore(t-package-assets-generator)"
-
-  - package-ecosystem: pub
     directory: /tools/package_data_generator
     schedule:
       interval: daily

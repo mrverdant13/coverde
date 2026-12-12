@@ -20,7 +20,6 @@ packages:
     publishable:
       - packages/coverde_cli
     tools:
-      - tools/package_assets_generator
       - tools/package_data_generator
       - tools/pub_score_checker
       - tools/readmes_resolver
