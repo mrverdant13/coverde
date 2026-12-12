@@ -130,22 +130,18 @@ jobs:
       # that test ran but that do not own the diff.
       - name: Export coverage flags
         run: ripple run coverage.export
-      - name: Stage coverage flags outside the gitignored coverage directory
+      - name: Record coverage packages
         if: matrix.os == 'ubuntu-latest'
-        shell: bash
         run: |
-          mkdir -p "${{ runner.temp }}/coverage-flags"
-          ripple list --file-exists=coverage/sanitized.lcov.info --format=json \
-            | jq -c '[.[].name]' > "${{ runner.temp }}/coverage-flags/flags.json"
-          while read -r name; do
-            cp "coverage/flags/${name}.lcov.info" "${{ runner.temp }}/coverage-flags/"
-          done < <(jq -r '.[]' "${{ runner.temp }}/coverage-flags/flags.json")
+          mkdir -p coverage/flags
+          ripple list --preset coverage-sanitized --format json \
+            | jq -c '[.[].name]' > coverage/flags/packages.json
       - name: Upload coverage flag traces
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-flags
-          path: ${{ runner.temp }}/coverage-flags
+          path: coverage/flags
           retention-days: 1
 
   coverage-matrix:
@@ -153,28 +149,28 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     outputs:
-      flags: ${{ steps.flags.outputs.flags }}
+      packages: ${{ steps.packages.outputs.packages }}
     steps:
       - name: Download coverage flag traces
         uses: actions/download-artifact@v8
         with:
           name: coverage-flags
           path: coverage/flags
-      - name: Publish flag list
-        id: flags
-        run: echo "flags=$(jq -c . coverage/flags/flags.json)" >> "$GITHUB_OUTPUT"
+      - name: Publish package list
+        id: packages
+        run: echo "packages=$(jq -c . coverage/flags/packages.json)" >> "$GITHUB_OUTPUT"
 
   codecov:
     name: Publish coverage results
     needs: coverage-matrix
-    if: needs.coverage-matrix.outputs.flags != '[]'
+    if: needs.coverage-matrix.outputs.packages != '[]'
     runs-on: ubuntu-latest
     outputs:
       uploaded: ${{ steps.token.outputs.present }}
     strategy:
       fail-fast: false
       matrix:
-        flag: ${{ fromJson(needs.coverage-matrix.outputs.flags) }}
+        package: ${{ fromJson(needs.coverage-matrix.outputs.packages) }}
     steps:
       # Codecov needs a git checkout so the CLI can build the file network and
       # map LCOV SF: paths; without it uploads succeed but reports are unusable.
@@ -203,8 +199,8 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           disable_search: true
-          files: coverage/flags/${{ matrix.flag }}.lcov.info
-          flags: ${{ matrix.flag }}
+          files: coverage/flags/${{ matrix.package }}.lcov.info
+          flags: ${{ matrix.package }}
           fail_ci_if_error: true
           verbose: true
 
