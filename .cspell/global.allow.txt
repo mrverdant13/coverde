@@ -3,6 +3,7 @@
 # `endcapture` and `endfor` are Liquid tags. The Dart dictionary already
 # allows them, and these templates are not Dart.
 backround
+carryforward
 cellspacing
 coverde
 Dflt

@@ -1,2 +1,12 @@
+# Wait for send-notifications so a pull request comment sees every flag
+# uploaded in the job, not only the first file.
+codecov:
+  notify:
+    manual_trigger: true
+
+flag_management:
+  default_rules:
+    carryforward: true
+
 ignore:
   - "**/fixtures/**"

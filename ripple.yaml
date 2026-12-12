@@ -126,6 +126,12 @@ scripts:
     filters:
       - preset: coverage-sanitized
 
+  coverage.export:
+    description: Rewrite a sanitized trace to repository-root paths for Codecov
+    exec: "{{coverde}} transform --input coverage/sanitized.lcov.info --output ${RIPPLE_ROOT_PATH}/coverage/flags/${RIPPLE_PACKAGE_NAME}.lcov.info --mode w --transformations relative=${RIPPLE_ROOT_PATH}"
+    filters:
+      - preset: coverage-sanitized
+
   coverage.merge:
     description: Merge sanitized package coverage traces into one root trace
     run:
