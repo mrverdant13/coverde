@@ -15,14 +15,7 @@ jobs:
   min-conditions:
     name: Check spelling, format and analyze codebase
     runs-on: ubuntu-latest
-    env:
-      PRESET_OPTIONS: ${{ github.event_name == 'pull_request' && '--preset ci-pr' || '' }}
-    outputs:
-      publish_coverage: ${{ steps.coverage-publish.outputs.publish }}
     steps:
-      - name: Resolve whether to publish coverage
-        id: coverage-publish
-        run: echo "publish=${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
       - name: Check out repository
         uses: actions/checkout@v7
         with:
@@ -41,10 +34,22 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
+      - name: Resolve package scope
+        shell: bash
+        run: |
+          filter="$(bash .github/scripts/coverage-scope.sh \
+            "${{ github.event_name }}" \
+            "${{ github.event.before }}" \
+            "${{ github.sha }}")"
+          echo "SCOPE_FILTER=${filter}" >> "$GITHUB_ENV"
       - name: Bootstrap packages
-        run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
+        shell: bash
+        run: ripple run get --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
       - name: Format and analyze
-        run: ripple run format.gate ${{ env.PRESET_OPTIONS }} && ripple run analyze.gate --fail-fast ${{ env.PRESET_OPTIONS }}
+        shell: bash
+        run: |
+          ripple run format.gate ${SCOPE_FILTER:+"$SCOPE_FILTER"}
+          ripple run analyze.gate --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
 
   min-sdk-consumer:
     name: Min-SDK consumer smoke
@@ -90,8 +95,6 @@ jobs:
       - src-gen
       - min-conditions
     runs-on: ${{ matrix.os }}
-    env:
-      PRESET_OPTIONS: ${{ github.event_name == 'pull_request' && '--preset ci-pr' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -111,27 +114,49 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
+      - name: Resolve package scope
+        shell: bash
+        run: |
+          filter="$(bash .github/scripts/coverage-scope.sh \
+            "${{ github.event_name }}" \
+            "${{ github.event.before }}" \
+            "${{ github.sha }}")"
+          echo "SCOPE_FILTER=${filter}" >> "$GITHUB_ENV"
       - name: Bootstrap packages
-        run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
+        shell: bash
+        run: ripple run get --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
       - name: Run tests
-        run: ripple run test --fail-fast ${{ env.PRESET_OPTIONS }}
+        shell: bash
+        run: ripple run test --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
       - name: Sanitize coverage
         run: ripple run coverage.sanitize
       - name: Check coverage
         run: ripple run coverage.check --fail-fast
-      - name: Merge coverage
-        run: ripple run coverage.merge
-      # Codecov is the only consumer of this trace, and that job runs only when
-      # publish_coverage is true.
-      - name: Update coverage trace file as artifact
+      # Export follows traces on disk. The scope filter would drop dependents
+      # that test ran but that do not own the diff.
+      - name: Export coverage flags
+        run: ripple run coverage.export
+      - name: Stage coverage flags outside the gitignored coverage directory
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/coverage-flags"
+          found=0
+          for file in coverage/flags/*.lcov.info; do
+            if [[ -f "$file" ]]; then
+              cp "$file" "${{ runner.temp }}/coverage-flags/"
+              found=1
+            fi
+          done
+          if [[ "$found" -eq 0 ]]; then
+            touch "${{ runner.temp }}/coverage-flags/no-traces"
+          fi
+      - name: Upload coverage flag traces
+        if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
-        if: >-
-          needs.min-conditions.outputs.publish_coverage == 'true' &&
-          matrix.os == 'ubuntu-latest' &&
-          hashFiles('coverage/merged.lcov.info') != ''
         with:
-          name: merged.lcov.info
-          path: ./coverage/merged.lcov.info
+          name: coverage-flags
+          path: ${{ runner.temp }}/coverage-flags
           retention-days: 1
 
   codecov:
@@ -139,23 +164,18 @@ jobs:
     needs:
       - min-conditions
       - test
-    if: needs.min-conditions.outputs.publish_coverage == 'true'
     runs-on: ubuntu-latest
     steps:
       # Codecov needs a git checkout so the CLI can build the file network and
       # map LCOV SF: paths; without it uploads succeed but reports are unusable.
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Download coverage trace file artifacts
+      - name: Download coverage flag traces
         uses: actions/download-artifact@v8
         with:
-          name: merged.lcov.info
-          path: coverage
-      - name: Upload coverage data to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          disable_search: true
-          files: coverage/merged.lcov.info
-          fail_ci_if_error: true
-          verbose: true
+          name: coverage-flags
+          path: coverage/flags
+      - name: Upload coverage flags
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        run: bash .github/scripts/upload-coverage-flags.sh

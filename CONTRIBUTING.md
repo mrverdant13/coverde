@@ -71,7 +71,7 @@ ripple run analyze --preset local
 ripple run test --preset local
 ```
 
-Full-tree checks, including CI on `main`:
+Full-tree checks. Dart CI runs this set on `workflow_dispatch`:
 
 ```bash
 ripple run format.gate
@@ -79,10 +79,13 @@ ripple run analyze.gate --fail-fast
 ripple run test --fail-fast
 ripple run coverage.sanitize
 ripple run coverage.check --fail-fast
+ripple run coverage.export
 ripple run coverage.merge
 ```
 
-Pull requests run `format.gate`, `analyze.gate`, and `test` with `--preset ci-pr`. `coverage.sanitize` and `coverage.check` then run for packages that produced a trace, including dependents that `test` selected. A pull request that produces no trace matches no package, so those steps succeed without calling `coverde`. `main` checks each tested package against its `pkg-min` threshold after the `drop-generated-code` preset. The merged trace is for Codecov and the HTML report.
+`coverage.export` rewrites each sanitized trace to repository-root paths at `coverage/flags/<package>.lcov.info`. `coverage.merge` feeds the local HTML report. CI uploads the exported files and leaves the merged trace on disk only.
+
+Pull requests run `format.gate`, `analyze.gate`, and `test` with `--preset ci-pr`. A push to `main` runs those scripts with `--changed` set to the range from the previous `main` tip through the pushed tip, still ignoring markdown. A push with no previous tip runs the full tree. `coverage.sanitize`, `coverage.check`, and `coverage.export` then run for packages that produced a trace, including dependents that `test` selected. A run that produces no trace matches no package, so those steps succeed without calling `coverde`. Each tested package is checked against its `pkg-min` threshold after the `drop-generated-code` preset. Codecov receives one flag per exported trace, named with the pubspec name, and keeps a package's previous result when that package does not upload. Spelling, the min-SDK smoke, and the generated-source check run on every pull request and every push.
 
 ### Pull Requests
 
