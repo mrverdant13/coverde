@@ -34,22 +34,27 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
-      - name: Resolve package scope
+      - name: Resolve package preset
+        id: preset-resolution
         shell: bash
-        run: |
-          filter="$(bash .github/scripts/coverage-scope.sh \
-            "${{ github.event_name }}" \
-            "${{ github.event.before }}" \
-            "${{ github.sha }}")"
-          echo "SCOPE_FILTER=${filter}" >> "$GITHUB_ENV"
+        env:
+          PRESET: >-
+            ${{ case(
+              github.event_name == 'pull_request',
+                '"--preset=ci-pr"',
+              github.event_name == 'push' && github.event.before != '' && github.event.before != '0000000000000000000000000000000000000000',
+                format('"--changed={{checks: [range:{0}..{1}], exclude: [''**/*.md'']}}"', github.event.before, github.sha),
+              ''
+            ) }}
+        run: echo "preset=${PRESET}" >> "$GITHUB_OUTPUT"
       - name: Bootstrap packages
         shell: bash
-        run: ripple run get --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
+        run: ripple run get --fail-fast ${{ steps.preset-resolution.outputs.preset }}
       - name: Format and analyze
         shell: bash
         run: |
-          ripple run format.gate ${SCOPE_FILTER:+"$SCOPE_FILTER"}
-          ripple run analyze.gate --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
+          ripple run format.gate ${{ steps.preset-resolution.outputs.preset }}
+          ripple run analyze.gate --fail-fast ${{ steps.preset-resolution.outputs.preset }}
 
   min-sdk-consumer:
     name: Min-SDK consumer smoke
@@ -114,20 +119,25 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
-      - name: Resolve package scope
+      - name: Resolve package preset
+        id: preset-resolution
         shell: bash
-        run: |
-          filter="$(bash .github/scripts/coverage-scope.sh \
-            "${{ github.event_name }}" \
-            "${{ github.event.before }}" \
-            "${{ github.sha }}")"
-          echo "SCOPE_FILTER=${filter}" >> "$GITHUB_ENV"
+        env:
+          PRESET: >-
+            ${{ case(
+              github.event_name == 'pull_request',
+                '"--preset=ci-pr"',
+              github.event_name == 'push' && github.event.before != '' && github.event.before != '0000000000000000000000000000000000000000',
+                format('"--changed={{checks: [range:{0}..{1}], exclude: [''**/*.md'']}}"', github.event.before, github.sha),
+              ''
+            ) }}
+        run: echo "preset=${PRESET}" >> "$GITHUB_OUTPUT"
       - name: Bootstrap packages
         shell: bash
-        run: ripple run get --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
+        run: ripple run get --fail-fast ${{ steps.preset-resolution.outputs.preset }}
       - name: Run tests
         shell: bash
-        run: ripple run test --fail-fast ${SCOPE_FILTER:+"$SCOPE_FILTER"}
+        run: ripple run test --fail-fast ${{ steps.preset-resolution.outputs.preset }}
       - name: Sanitize coverage
         run: ripple run coverage.sanitize
       - name: Check coverage
