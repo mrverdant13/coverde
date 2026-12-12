@@ -5,18 +5,16 @@
 # word because the workflow inserts it without quoting again.
 set -euo pipefail
 
-event="${1:-}"
-before="${2:-}"
-sha="${3:-}"
 zero="0000000000000000000000000000000000000000"
 
-case "$event" in
+case "$GITHUB_EVENT_NAME" in
   pull_request)
     printf '%s\n' '--preset ci-pr'
     ;;
   push)
+    before="$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")"
     if [[ -n "$before" && "$before" != "$zero" ]]; then
-      printf '%s\n' "\"--changed={checks: [range:${before}..${sha}], exclude: ['**/*.md']}\""
+      printf '%s\n' "\"--changed={checks: [range:${before}..${GITHUB_SHA}], exclude: ['**/*.md']}\""
     fi
     ;;
 esac

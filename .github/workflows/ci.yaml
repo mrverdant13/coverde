@@ -37,10 +37,7 @@ jobs:
       - name: Resolve package preset
         shell: bash
         run: |
-          options="$(bash .github/scripts/preset-options.sh \
-            "${{ github.event_name }}" \
-            "${{ github.event.before }}" \
-            "${{ github.sha }}")"
+          options="$(bash .github/scripts/preset-options.sh)"
           echo "PRESET_OPTIONS=${options}" >> "$GITHUB_ENV"
       - name: Bootstrap packages
         run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
@@ -113,10 +110,7 @@ jobs:
       - name: Resolve package preset
         shell: bash
         run: |
-          options="$(bash .github/scripts/preset-options.sh \
-            "${{ github.event_name }}" \
-            "${{ github.event.before }}" \
-            "${{ github.sha }}")"
+          options="$(bash .github/scripts/preset-options.sh)"
           echo "PRESET_OPTIONS=${options}" >> "$GITHUB_ENV"
       - name: Bootstrap packages
         run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
