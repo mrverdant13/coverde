@@ -15,15 +15,6 @@ jobs:
   min-conditions:
     name: Check spelling, format and analyze codebase
     runs-on: ubuntu-latest
-    env:
-      PRESET_OPTIONS: >-
-        ${{ case(
-          github.event_name == 'pull_request',
-            '--preset=ci-pr',
-          github.event_name == 'push' && github.event.before != '' && github.event.before != '0000000000000000000000000000000000000000',
-            format('--changed={{checks: [range:{0}..{1}], exclude: ["**/*.md"]}}', github.event.before, github.sha),
-          ''
-        ) }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -43,14 +34,18 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
-      - name: Bootstrap packages
-        shell: bash
-        run: ripple run get --fail-fast ${PRESET_OPTIONS:+"$PRESET_OPTIONS"}
-      - name: Format and analyze
+      - name: Resolve package preset
         shell: bash
         run: |
-          ripple run format.gate ${PRESET_OPTIONS:+"$PRESET_OPTIONS"}
-          ripple run analyze.gate --fail-fast ${PRESET_OPTIONS:+"$PRESET_OPTIONS"}
+          options="$(bash .github/scripts/preset-options.sh \
+            "${{ github.event_name }}" \
+            "${{ github.event.before }}" \
+            "${{ github.sha }}")"
+          echo "PRESET_OPTIONS=${options}" >> "$GITHUB_ENV"
+      - name: Bootstrap packages
+        run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
+      - name: Format and analyze
+        run: ripple run format.gate ${{ env.PRESET_OPTIONS }} && ripple run analyze.gate --fail-fast ${{ env.PRESET_OPTIONS }}
 
   min-sdk-consumer:
     name: Min-SDK consumer smoke
@@ -96,15 +91,6 @@ jobs:
       - src-gen
       - min-conditions
     runs-on: ${{ matrix.os }}
-    env:
-      PRESET_OPTIONS: >-
-        ${{ case(
-          github.event_name == 'pull_request',
-            '--preset=ci-pr',
-          github.event_name == 'push' && github.event.before != '' && github.event.before != '0000000000000000000000000000000000000000',
-            format('--changed={{checks: [range:{0}..{1}], exclude: ["**/*.md"]}}', github.event.before, github.sha),
-          ''
-        ) }}
     strategy:
       fail-fast: false
       matrix:
@@ -124,12 +110,18 @@ jobs:
       - name: Fetch main for changed-package selection
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags origin main
+      - name: Resolve package preset
+        shell: bash
+        run: |
+          options="$(bash .github/scripts/preset-options.sh \
+            "${{ github.event_name }}" \
+            "${{ github.event.before }}" \
+            "${{ github.sha }}")"
+          echo "PRESET_OPTIONS=${options}" >> "$GITHUB_ENV"
       - name: Bootstrap packages
-        shell: bash
-        run: ripple run get --fail-fast ${PRESET_OPTIONS:+"$PRESET_OPTIONS"}
+        run: ripple run get --fail-fast ${{ env.PRESET_OPTIONS }}
       - name: Run tests
-        shell: bash
-        run: ripple run test --fail-fast ${PRESET_OPTIONS:+"$PRESET_OPTIONS"}
+        run: ripple run test --fail-fast ${{ env.PRESET_OPTIONS }}
       - name: Sanitize coverage
         run: ripple run coverage.sanitize
       - name: Check coverage
