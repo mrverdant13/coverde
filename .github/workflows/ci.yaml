@@ -23,7 +23,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check spelling
-        uses: streetsidesoftware/cspell-action@v9
+        uses: streetsidesoftware/cspell-action@v10
         with:
           config: ./.cspell/cspell.yaml
       - name: Install dart
